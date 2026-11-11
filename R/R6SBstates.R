@@ -261,6 +261,10 @@ SBstates <- R6::R6Class("SBstates",
       invisible(States_filtered)
     },
     
+    filterScale = function(filterOn){
+      private$AsDataFrame <- private$AsDataFrame[private$AsDataFrame$Scale %in% filterOn,]
+    },
+    
     #' @description Clip a data.frame to rows matching existing valid states
     #' @param aDFwithD A data.frame containing either all The3D columns
     #'   (Scale, SubCompart, Species) or only column 'Abbr'

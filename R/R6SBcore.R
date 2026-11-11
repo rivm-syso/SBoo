@@ -26,6 +26,15 @@ SBcore <- R6::R6Class("SBcore",
         SubComparts = self$RawTables$DimsTables[["SubCompart"]],
         Rules = Rules,
         ModeRules = ModeRules)
+
+      # trim down Scales to those inside ScaleStructure and vv
+      StateScales <- unique(private$States$asDataFrame$Scale)
+      
+      # Read ScaleStructure
+      private$scaleStructure <- ScaleStructure$new(ScalePath = "Scales.json", 
+                                                   dataPath = private$myDataLocation,
+                                                   filterOn = StateScales)
+      private$States$filterScale(private$scaleStructure$get_ordered_structure()$ScaleName)
       
       private$States$myCore <- self
 
@@ -455,7 +464,7 @@ SBcore <- R6::R6Class("SBcore",
         flow_calculated <- self$fetchData(fl)
         k2_Advection(flow_calculated, fromVolume) |>
           dplyr::select(-flow) |>
-          mutate(process = "k_Advection")
+          dplyr::mutate(process = "k_Advection")
       })
       # Calculate (fetch) all other processes
       ProcessKaas <- lapply(private$processes, function(procs) {
@@ -969,6 +978,7 @@ SBcore <- R6::R6Class("SBcore",
     myReactiveDAG = NULL,
     
     States = NULL,
+    scaleStructure = data.frame(),
     Substance = NULL,
     Substancemessage = FALSE,
     solvername = NULL, 
@@ -983,6 +993,128 @@ SBcore <- R6::R6Class("SBcore",
     filterstates = list(),
     substanceproperties = list(),
 
+    ReadScaleStructure = function(ScalePath, root_name = "World"){ 
+      
+      # find file as full path, or in myDataLocation 
+      if (file.exists(ScalePath)) {
+        path <- ScalePath
+      } else {
+        path <- file.path(private$myDataLocation, ScalePath)
+      }
+      if (!file.exists(path)) {
+        stop(paste("json file for Scale does not exist:", path))
+      }
+      raw <- jsonlite::read_json(path, simplifyVector = FALSE)
+      if (!is.list(raw) || length(raw) == 0) {
+        stop("JSON must be a non-empty array of scale objects.")
+      }
+
+      nodes <- tidyr::tibble(
+        file_order = seq_along(raw),
+        id = purrr::map_chr(raw, \(x) x$ScaleName %||% NA_character_),
+        name = id,
+        parent_raw = purrr::map_chr(raw, \(x) x$ParentScale %||% ""),
+        siblings = purrr::map(raw, \(x) x$ConnectingSiblings %||% character())
+      ) |>
+        dplyr::mutate(
+          parent = dplyr::na_if(parent_raw, ""),
+          parent = dplyr::if_else(is.na(parent), root_name, parent),
+          ScaleName = id,
+          siblings = purrr::map(siblings, as.character)
+        ) |>
+        dplyr::select(ScaleName, parent, siblings, file_order)
+      
+      if (any(is.na(nodes$ScaleName) | nodes$ScaleName == "")) {
+        stop("Every node must have a non-empty `ScaleName`.")
+      }
+      
+      if (any(duplicated(nodes$ScaleName))) {
+        dup_ids <- nodes$ScaleName[duplicated(nodes$ScaleName)] |> unique()
+        stop(
+          paste0(
+            "ScaleName values must be unique. Duplicates: ",
+            paste(dup_ids, collapse = ", ")
+          )
+        )
+      }
+      
+      root_row <- dplyr::tibble(
+        ScaleName = root_name,
+        parent = NA_character_,
+        siblings = list(character()),
+        file_order = 0L
+      )
+      
+      if (root_name %in% nodes$ScaleName) {
+        nodes <- nodes |>
+          dplyr::mutate(
+            parent = dplyr::if_else(ScaleName == root_name, NA_character_, parent)
+          )
+      } else {
+        nodes <- dplyr::bind_rows(root_row, nodes)
+      }
+      
+      unknown_parents <- nodes |>
+        dplyr::filter(!is.na(parent), !parent %in% ScaleName)
+      
+      if (nrow(unknown_parents) > 0) {
+        stop(
+          paste0(
+            "Some `ParentScale` values do not match any `ScaleName`: ",
+            paste(unique(unknown_parents$parent), collapse = ", ")
+          )
+        )
+      }
+      
+      unknown_siblings <- nodes |>
+        dplyr::mutate(bad_siblings = purrr::map(siblings, \(x) x[!x %in% nodes$ScaleName])) |>
+        dplyr::filter(purrr::map_int(bad_siblings, length) > 0)
+      
+      if (nrow(unknown_siblings) > 0) {
+        bad_names <- unknown_siblings$bad_siblings |>
+          unlist() |>
+          unique()
+        
+        stop(
+          paste0(
+            "Some `ConnectingSiblings` values do not match any `ScaleName`: ",
+            paste(bad_names, collapse = ", ")
+          )
+        )
+      }
+      
+      nodes |>
+        dplyr::arrange(file_order)
+      
+    },
+    
+    get_total_order = function(scale_structure) {
+      get_depth <- function(node, df) {
+        depth <- 0L
+        
+        repeat {
+          parent <- df |>
+            dplyr::filter(.data$ScaleName == node) |>
+            dplyr::pull(.data$parent)
+          
+          if (length(parent) == 0 || is.na(parent) || parent == "" || !(parent %in% df$ScaleName)) {
+            break
+          }
+          
+          depth <- depth + 1L
+          node <- parent
+        }
+        
+        depth
+      }
+      
+      scale_structure |>
+        dplyr::mutate(
+          depth = purrr::map_int(.data$ScaleName, get_depth, df = scale_structure)
+        ) |>
+        dplyr::arrange(dplyr::desc(.data$depth), .data$file_order) |>
+        dplyr::pull(.data$ScaleName)
+    },
     
     getStates = function(Scales, Species, SubComparts,
                          Rules, ModeRules){
