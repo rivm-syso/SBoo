@@ -265,6 +265,14 @@ SBstates <- R6::R6Class("SBstates",
       private$AsDataFrame <- private$AsDataFrame[private$AsDataFrame$Scale %in% filterOn,]
     },
     
+    unique_for = function(...){
+      Dims <- unlist(list(...)) # yes this way it's a vector
+      stopifnot(all(Dims %in% The3D))
+      private$AsDataFrame |>
+        dplyr::select(dplyr::all_of(Dims)) |>
+        dplyr::distinct()
+    },
+      
     #' @description Clip a data.frame to rows matching existing valid states
     #' @param aDFwithD A data.frame containing either all The3D columns
     #'   (Scale, SubCompart, Species) or only column 'Abbr'

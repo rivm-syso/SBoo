@@ -12,66 +12,39 @@ Area <- function (AreaLand,
                   landFRAC,
                   SubCompartName,
                   ScaleName,
-                  Regional_and_Continental_deepocean,
-                  parent,
-                  SpeciesName) {
+                  parent) {
   
-  # if (Species %in% c(names(AreaLand), names(AreaSea), names(landFRAC))) {
-  #   # Species 
-  #   
-  # }
-  
-  out <- ScaleName |>
-    tidyr::expand_grid(SubCompartName) |>
-    dplyr::full_join(AreaSea, "Scale") |>
-    dplyr::full_join(AreaLand, "Scale") |>
-    dplyr::full_join(landFRAC, c("Scale", "SubCompart")) |>
-    parent$states$clipStates(NoSpeciesKey = TRUE) |>
-    dplyr::group_by(ScaleName) |>
+  out <- parent$states$unique_for("SubCompart", "Scale") |>
+    dplyr::left_join(AreaSea, "Scale") |>
+    dplyr::left_join(AreaLand, "Scale") |>
+    dplyr::mutate(
+      SubCompart_used = dplyr::case_when(
+        SubCompartName == "lakesediment" ~ "lake",
+        SubCompartName == "freshwatersediment" ~ "river",
+        TRUE ~ SubCompartName,
+      )) |>
+    dplyr::left_join(landFRAC, c("Scale", c("SubCompart" = "SubCompart_used"))) |>
     dplyr::mutate(
       landFRAC_used = dplyr::case_when(
-        SubCompartName == "lakesediment" &
-          ScaleName %in% c("Regional", "Continental") ~
-          landFRAC[SubCompart == "lake"][1],
-        
-        SubCompartName == "freshwatersediment" &
-          ScaleName %in% c("Regional", "Continental") ~
-          landFRAC[SubCompart == "river"][1],
-        
-        SubCompartName %in% c("agriculturalsoil", "naturalsoil",
-                              "othersoil", "lake", "river") ~ landFRAC,
-        
+        SubCompartName == "lakesediment" ~ "lake",
+        SubCompartName == "freshwatersediment" ~ "river",
+        TRUE ~ SubCompartName,
       ),
       Area = dplyr::case_when(
         SubCompartName %in% c("air", "cloudwater") ~ AreaLand + AreaSea,
-
-        SubCompartName %in% c("sea", "marinesediment") ~ AreaSea,
-
-        SubCompartName %in% c("deepocean") & ScaleName %in% c("Arctic", "Moderate", "Tropic") ~ AreaSea,
-
-        SubCompartName %in% c("deepocean") &
-          ScaleName %in% c("Regional", "Continental") &
-          (!is.na(Regional_and_Continental_deepocean) &&
-             (isTRUE(Regional_and_Continental_deepocean) ||
-                Regional_and_Continental_deepocean == "TRUE")) ~ AreaSea,
-
-        SubCompartName %in% c(
-          "lakesediment", "freshwatersediment",
-          "agriculturalsoil", "othersoil", "naturalsoil", "lake", "river"
-        ) &
-          ScaleName %in% c("Regional", "Continental") ~
-          landFRAC_used * AreaLand,
-
-        !(ScaleName %in% c("Regional", "Continental")) & SubCompartName %in% c('othersoil', 'naturalsoil') ~ AreaLand, 
-        TRUE ~ NA_real_
+        SubCompartName %in% c("sea", "marinesediment", "deepocean") ~ AreaSea,
+        TRUE ~ landFRAC_used * AreaLand
       )
     ) |>
-    dplyr::ungroup() |>
-    dplyr::select(Scale, SubCompart, Area)  
+    dplyr::group_by(Scale) |>
+    dplyr::mutate(groupedArea = blah)
   
-  
+  out <- parent$walk_Scale_up(out, fun = {
+    dplyr::mutate(Area = Area - groupedArea)
+  })
+
   out <- out |>
-    dplyr::filter(!is.na(Area)) |>
+    dplyr::select(Scale, SubCompart, Area) |>
     dplyr::arrange(Scale, SubCompart, Area)
   
   return(data.frame(out))

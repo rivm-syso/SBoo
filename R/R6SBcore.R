@@ -29,13 +29,13 @@ SBcore <- R6::R6Class("SBcore",
 
       # trim down Scales to those inside ScaleStructure and vv
       StateScales <- unique(private$States$asDataFrame$Scale)
-      
-      # Read ScaleStructure
+      # Read ScaleStructure, with filter
       private$scaleStructure <- ScaleStructure$new(ScalePath = "Scales.json", 
                                                    dataPath = private$myDataLocation,
                                                    filterOn = StateScales)
       private$States$filterScale(private$scaleStructure$get_ordered_structure()$ScaleName)
       
+      # set back-link to myself to make it reachable 
       private$States$myCore <- self
 
       # init reactives
@@ -617,22 +617,6 @@ SBcore <- R6::R6Class("SBcore",
       return (list(complete_nodes_piter = complete_nodes_piter, missing_vars = unique(missing_vars)))
     },  
     
-    #' @description set a constant in the internal data, to enable use by SB variable etc.
-    #' @param ... named value
-    SetConst = function(...){
-      #if ... is a list with a single data.frame, the const has dimensions
-      Params <- list(...)
-      #there can only be one at a time
-      if (length(Params) != 1){
-        stop("SetConst can deal with one Const at a time")
-      }
-      if (isa(Params, "list") && isa(Params[[1]], "data.frame")) {
-        private$UpdateDL(Params[[1]])
-      } else {
-        private$UpdateDL(...)
-      }
-    },
-    
     #' @description if UpdateRows is a list of variables (each containing a fetchdata() result): see private$MutateVar,
     #' if UpdateRows is (a csv filename of) a single dataframe it will be converted before the call
     mutateVars = function(UpdateRows) {
@@ -803,6 +787,11 @@ SBcore <- R6::R6Class("SBcore",
           dplyr::slice(existrows)
       }
       return(dim1)
+    },
+    
+    walk_Scale_up = function(dataInFrame, fun){
+      browser()
+      private$scaleStructure$walk_bottom_up(dataInFrame, fun)
     },
     
     #' @description states and all data-layer to an rds-file
