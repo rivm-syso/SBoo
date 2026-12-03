@@ -17,19 +17,28 @@
 #' @param Regional_and_Continental_deepocean If this variable is TRUE, Regional and Continental deepocean compartments are removed
 #' @return Settling velocity [m.s-1]
 #' @export
-SettlingVelocity <- function(rad_species, rho_species, rhoMatrix, 
+SettlingVelocity <- function(rad_species,
+                             Shape = "Sphere", #case Null
+                             Longest_side = 2 * rad_species$rad_species, #case Null
+                             Intermediate_side  = 2 * rad_species$rad_species, 
+                             Shortest_side  = 2 * rad_species$rad_species, 
+                             rho_species, rhoMatrix, 
                              DynViscWaterStandard,
                              DynViscAirStandard,
                              Matrix,SubCompartName, ScaleName,
-                             Shape,Longest_side,
-                             Intermediate_side, Shortest_side, DragMethod,
+                             DragMethod,
                              MinSettVel, Regional_and_Continental_deepocean, VelInput,
                              parent, SpeciesName) {
   
+  if (is.null(Shape)) Shape <- "Sphere"
   
-  if (is.na(Shape) || is.null(Shape)){
-    Shape <- "Default"
-  }
+  if (length(Longest_side) == 1 && is.na(Longest_side))
+    Longest_side = 2 * rad_species$rad_species # case atomic NA, used as Null 
+  if (length(Intermediate_side) == 1 && is.na(Intermediate_side))
+    Intermediate_side = 2 * rad_species$rad_species # case atomic NA, used as Null 
+  if (length(Shortest_side) == 1 && is.na(Shortest_side))
+    Shortest_side = 2 * rad_species$rad_species # case atomic NA, used as Null 
+  
   GN <- constants::syms$gn
   if (is.na(MinSettVel) || is.null(MinSettVel)) {
     MinSettVel <- 0
@@ -38,17 +47,6 @@ SettlingVelocity <- function(rad_species, rho_species, rhoMatrix,
     VelInput = NA
   }
  
-  if (is.na(Intermediate_side) || is.null(Intermediate_side) ||is.na(Longest_side) || is.null(Longest_side)) {
-    if (nrow(rad_species)==0) {
-      Intermediate_side <- NA
-      Longest_side <- NA
-    } else {
-      Intermediate_side <- rad_species * 2 #maybe 0.75 or build in shape functions
-      Longest_side <- rad_species * 2
-      warning("Need for Intermediate_side or Longest_side, but not provided, setting to 2*rad_species")
-    }
-  }
-  
   out <- ScaleName |>
     tidyr::expand_grid(SubCompartName, SpeciesName) |>
     parent$states$clipStates() |>

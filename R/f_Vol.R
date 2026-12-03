@@ -9,53 +9,29 @@
 #' @return fVol [m3]
 #' @export
 
-fVol <- function(rad_particle = NULL, #option to use input as radius
+fVol <- function(rad_particle = NULL, 
                  Shape = NULL, 
-                 Longest_side = NULL, # same characteristic as radius above, but given as diameter or longest side of other shape
-                 Intermediate_side = NULL, 
-                 Shortest_side = NULL){
-  
-  # rad_particle = NULL
-  # Shape = out$Shape
-  # Longest_side = out$Longest_side
-  # Intermediate_side = out$Intermediate_side
-  # Shortest_side = out$Shortest_side
-  
-  n = max(c(length(rad_particle), length(Shape), length(Longest_side), length(Intermediate_side), length(Shortest_side)))
-  if (is.null(rad_particle)) {
-    if (length(rad_particle) == 0) {
-      rad_particle <- rep(NA, n)
-    }
-  }
-  if (is.null(Shape)) {
-    if (!is.null(rad_particle)) {
-      Shape <- rep("Default", n)
-    }
-  } else {
-    Shape[is.na(Shape)] <- "Default"
-  }
-  if (is.null(Shortest_side)) {
-    if (!is.null(rad_particle) & length(rad_particle) == n) {
-      Shortest_side <- rad_particle*2
-    }
-  } else {
-    Shortest_side[is.na(Shortest_side)] <- rad_particle[is.na(Shortest_side)] * 2
+                 Shortest_side = NULL,
+                 Longest_side = Shortest_side, 
+                 Intermediate_side = Shortest_side 
+                 ){
+
+  if (is.null(Shortest_side)){
+    #check at least one of rad_particle or Shortest_side
+    if (is.null(rad_particle)) {
+      stop("in fVol; at least either rad_particle, or Shortest_side should have a value")
+    } else Shortest_side <- rad_particle / 2
   }
   
-  bad_rows <- is.na(Intermediate_side) &
-    is.na(Longest_side) &
-    !Shape %in% c("Sphere", "Default")
   
-  if (any(bad_rows)) {
-    stop("For shapes other than Sphere provide Intermediate_side and/or Longest_side")
-  }
+  volume <- dplyr::case_when(
+    Shape == 'Ellipsoid' ~ (1/6) * pi * Longest_side * Intermediate_side * Shortest_side,
+    Shape %in% c("Cube", "Box", "Film") ~  Longest_side * Intermediate_side * Shortest_side,
+    Shape %in% c("Cylindric - circular", "Fiber") ~  pi * (Shortest_side / 2)^2 * Longest_side,
+    Shape == "Cylindric - elliptic" ~  pi * (Intermediate_side  / 2) * (Shortest_side  / 2) * Longest_side, 
+    .default = (4/3) * pi * (Shortest_side/2)^3 # Sphere
+    )
   
-  volume <- ifelse(Shape == 'Sphere' | Shape =='Default', (4/3) * pi * (Shortest_side/2)^3, 
-                   ifelse(Shape == 'Ellipsoid', (1/6) * pi * Longest_side * Intermediate_side * Shortest_side,
-                          ifelse(Shape == "Cube" | Shape == "Box" | Shape == "Film", Longest_side * Intermediate_side * Shortest_side,
-                                 ifelse(Shape == "Cylindric - circular" | Shape == "Fiber", pi * (Shortest_side / 2)^2 * Longest_side,
-                                        ifelse(Shape == "Cylindric - elliptic", pi * (Intermediate_side  / 2) * (Shortest_side  / 2) * Longest_side, 
-                                               stop("Invalid Shape! Please choose from Sphere, Ellipsoid, Cube, Box, Film, Fiber, Cylindric - circular, or Cylindric - elliptic."))))))
   return(volume)
   # if (is.na(Shape) || is.null(Shape)){
   #   Shape <- "Default"
