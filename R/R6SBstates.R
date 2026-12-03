@@ -272,7 +272,7 @@ SBstates <- R6::R6Class("SBstates",
         dplyr::select(dplyr::all_of(Dims)) |>
         dplyr::distinct()
     },
-      
+    
     #' @description Clip a data.frame to rows matching existing valid states
     #' @param aDFwithD A data.frame containing either all The3D columns
     #'   (Scale, SubCompart, Species) or only column 'Abbr'

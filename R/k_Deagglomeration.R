@@ -7,7 +7,7 @@
 #' @export
 
 
-k_Deagglomeration <- function (kdeag, SubCompartName, ScaleName, parent){
+k_Deagglomeration <- function (kdeag, SubCompartName, ScaleName, ScaleIsGlobal, parent){
   
   # Names of dataframe
   names <- dplyr::all_of(names(parent$FromDataAndTo("k_Deagglomeration")))
@@ -15,8 +15,9 @@ k_Deagglomeration <- function (kdeag, SubCompartName, ScaleName, parent){
   out <- parent$FromDataAndTo("k_Deagglomeration") |>
     # From
     dplyr::left_join(kdeag, by=c("SubCompart", "from.Species"="Species")) |>
+    #TODO should not be needed:
     dplyr::filter(!(
-      Scale %in% c("Tropic", "Moderate", "Arctic") & SubCompart %in% c("freshwatersediment", "lakesediment", "lake", "river", "agriculturalsoil", "othersoil")
+      ScaleIsGlobal & SubCompart %in% c("freshwatersediment", "lakesediment", "lake", "river", "agriculturalsoil", "othersoil")
     )) |>
     dplyr::mutate(
       k_Deagglomeration = kdeag

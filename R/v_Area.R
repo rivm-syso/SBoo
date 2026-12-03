@@ -14,34 +14,71 @@ Area <- function (AreaLand,
                   ScaleName,
                   parent) {
   
-  out <- parent$states$unique_for("SubCompart", "Scale") |>
+#  out <- parent$states$unique_for("SubCompart", "Scale") |> # we need all combination, see grouping to soils
+  out <- tidyr::crossing(SubCompartName, ScaleName) |>
+    dplyr::select(-SubCompartName, -ScaleName) |> # but not those...
     dplyr::left_join(AreaSea, "Scale") |>
     dplyr::left_join(AreaLand, "Scale") |>
     dplyr::mutate(
       SubCompart_used = dplyr::case_when(
-        SubCompartName == "lakesediment" ~ "lake",
-        SubCompartName == "freshwatersediment" ~ "river",
-        TRUE ~ SubCompartName,
+        SubCompart == "lakesediment" ~ "lake",
+        SubCompart == "freshwatersediment" ~ "river",
+        TRUE ~ SubCompart
       )) |>
-    dplyr::left_join(landFRAC, c("Scale", c("SubCompart" = "SubCompart_used"))) |>
+    dplyr::left_join(landFRAC, by = c("Scale", "SubCompart_used" = "SubCompart")) |>
     dplyr::mutate(
-      landFRAC_used = dplyr::case_when(
-        SubCompartName == "lakesediment" ~ "lake",
-        SubCompartName == "freshwatersediment" ~ "river",
-        TRUE ~ SubCompartName,
-      ),
-      Area = dplyr::case_when(
-        SubCompartName %in% c("air", "cloudwater") ~ AreaLand + AreaSea,
-        SubCompartName %in% c("sea", "marinesediment", "deepocean") ~ AreaSea,
-        TRUE ~ landFRAC_used * AreaLand
+      area_raw = dplyr::case_when(
+        SubCompart_used %in% c("air", "cloudwater") ~ AreaLand + AreaSea,
+        SubCompart_used %in% c("sea", "marinesediment", "deepocean") ~ AreaSea,
+        TRUE ~ landFRAC * AreaLand
       )
     ) |>
-    dplyr::group_by(Scale) |>
-    dplyr::mutate(groupedArea = blah)
+    # Scale vs ScaleName should be harmonised !
+    dplyr::rename(ScaleName = Scale)
   
-  out <- parent$walk_Scale_up(out, fun = {
-    dplyr::mutate(Area = Area - groupedArea)
-  })
+    # area; first preps
+    parent_raw <- parent$parent_join(out) |> 
+      dplyr::group_by(parentNode, SubCompart) |>
+      dplyr::summarise(
+        TotalChildArea = sum(area_raw, na.rm = T),
+        NoChildren = dplyr::first(NoChildren)
+      ) 
+    
+    # substract or sum children to parent   
+    out <- out |>
+      dplyr::left_join(
+        parent_raw,
+        by = c("ScaleName" = "parentNode",
+               "SubCompart")
+      ) |>
+      dplyr::mutate(
+        Area = dplyr::case_when(
+          NoChildren > 1 ~ sum(TotalChildArea, na.rm = T), #grouping TODO?
+          TRUE ~ area_raw - dplyr::coalesce(TotalChildArea, 0)
+        ) 
+      )
+    
+    # also subtract agriculturalsoil and naturalsoil from TotalChildArea to othersoil for Scales without those SubComparts
+    agri_natural <- out |>
+      dplyr::filter(is.na(area_raw) & !is.na(TotalChildArea) & SubCompart %in% c("agriculturalsoil", "naturalsoil")) |>
+      dplyr::group_by(ScaleName) |>
+      dplyr::summarise(
+        areatosoil = sum(TotalChildArea)) |>
+      dplyr::ungroup() |>
+      dplyr::mutate(SubCompart = "othersoil") |>
+      dplyr::rename(Scale = ScaleName)
+    
+    out <- out |>
+      dplyr::rename(Scale = ScaleName) |>
+      dplyr::left_join(
+        agri_natural,
+        by = c("Scale", "SubCompart")
+      ) |>
+      dplyr::mutate(
+        Area = Area - dplyr::coalesce(areatosoil, 0)
+      ) |>
+      parent$states$clipStates(NoSpeciesKey=TRUE)
+      
 
   out <- out |>
     dplyr::select(Scale, SubCompart, Area) |>

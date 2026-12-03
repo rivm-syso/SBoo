@@ -8,33 +8,32 @@
 #' @param ScaleName The scale the function calculates for [-]
 #' @return Fraction of water component of .to subcompartment #[-]
 #' @export
-#'
-
-
 FracROWatComp <- function(landFRAC, 
-                          #all.Matrix, 
                           Matrix, 
                           SubCompartName, 
                           ScaleName,
-                          parent, SpeciesName) {
+                          parent) {
   
-  out <- ScaleName |>
-    tidyr::expand_grid(SubCompartName, SpeciesName) |>
-    dplyr::full_join(Matrix, by="SubCompart") |>
-    dplyr::full_join(landFRAC, c("Scale", "SubCompart")) |>
-    parent$states$clipStates() |>
-    dplyr::group_by(ScaleName, Matrix, SpeciesName) |>
+  out <- SubCompartName |>
+#    tidyr::expand_grid(SubCompartName, SpeciesName) |>
+    dplyr::left_join(Matrix) |>
+    dplyr::filter(Matrix == "water") |>
+    dplyr::select(-Matrix) |>
+    tidyr::expand_grid(ScaleName) |> 
+    parent$states$clipStates(NoSpeciesKey = T) |>
+    dplyr::left_join(landFRAC) |>
+    dplyr::group_by(ScaleName) |>
     dplyr::mutate(
       FracROWatComp = dplyr::case_when(
-        Matrix == 'water' & ScaleName %in% c("Regional", "Continental") ~ landFRAC / sum(landFRAC, na.rm=TRUE),
+        ScaleName %in% c("Regional", "Continental") ~ landFRAC / sum(landFRAC, na.rm=TRUE),
         SubCompartName == 'sea' & ScaleName %in% c("Tropic", "Moderate", "Arctic") ~ 1,
         TRUE ~ NA_real_
       )
     ) |>
     dplyr::ungroup() |>
     dplyr::filter(!is.na(FracROWatComp)) |>
-    dplyr::arrange(Scale, SubCompart, Species) |>
-    dplyr::select(Scale, SubCompart, Species, FracROWatComp)
+    dplyr::arrange(Scale, SubCompart) |>
+    dplyr::select(Scale, SubCompart, FracROWatComp)
   
   return(data.frame(out)) 
   

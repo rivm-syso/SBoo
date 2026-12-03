@@ -65,7 +65,6 @@ SBcore <- R6::R6Class("SBcore",
       
       # flows 4 advection
       flows <- self$RawTables$FlowIO
-        
       # (other) processes
       process_functions = read.csv(file.path(SBooDataLocation, "Processes4SpeciesTp.csv"))
       processes4Mode <- process_functions$Process[process_functions[, private$SBmode] == "X"]
@@ -706,20 +705,18 @@ SBcore <- R6::R6Class("SBcore",
         if (nrow(flows) == 0){
           stop(paste("no from/to found for", processName))
         }
-        one3D <- unique(flows$Dimension)
-        stopifnot(length(one3D) == 1)
-        forwhichCol <- ifelse(one3D == "Scale", "SubCompart", "Scale") #the "other"
-        dim1 <- flows |> dplyr::rename(
-          !!paste("from", one3D, sep = ".") := from,
-          !!paste("to",   one3D, sep = ".") := to,
-          !!forwhichCol := forWhich
-        ) |> 
-          dplyr::select(-FlowName, -Dimension) |>
-          expand.grid.df(self$states$asDataFrame |> 
-                           dplyr::select(Species) |>
-                           dplyr::distinct()
-          )
-        return(dim1)
+        # expand for scales using states
+        Scale <- self$states$asDataFrame |> 
+          dplyr::select(Scale, SubCompart) |>
+          dplyr::distinct() |>
+          dplyr::filter(SubCompart %in% c(flows$from, flows$to)) |>
+          #obtain all scales that have both the from and to subcompart
+          dplyr::group_by(SubCompart) |>
+          dplyr::summarise(scales = list(unique(Scale)), .groups = "drop") |>
+          dplyr::pull(scales) |>
+          purrr::reduce(intersect)
+        
+        return(tidyr::expand_grid(Scale, flows))
       }
       # it is a process
       stopifnot(sum(hit3D) == 1) #there can only be one
@@ -789,11 +786,18 @@ SBcore <- R6::R6Class("SBcore",
       return(dim1)
     },
     
-    walk_Scale_up = function(dataInFrame, fun){
-      browser()
-      private$scaleStructure$walk_bottom_up(dataInFrame, fun)
+    from_toScaleAdvection = function(direction = c("up", "down")){
+      private$scaleStructure$from_to(direction)
     },
     
+    parent_join = function(DataInFrame){
+      private$scaleStructure$parent_join(DataInFrame)
+    },
+    
+    parent_walk = function(dataInFrame, fun, direction = "up"){
+      private$scaleStructure$walk_structure(dataInFrame, fun, direction)
+    },
+
     #' @description states and all data-layer to an rds-file
     save_world = function(filename){
       whole_world <- list(

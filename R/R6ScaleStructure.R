@@ -15,6 +15,7 @@ ScaleStructure <- R6::R6Class(
     scale_structure = NULL,
     ordered_structure = NULL, # tibble sorted bottom-up,
     max_depth = NULL,
+    parent_lookup = NULL,
     #' Read and validate a scale structure from JSON
     #'
     #' This method reads a JSON file describing a hierarchical scale structure,
@@ -253,7 +254,21 @@ ScaleStructure <- R6::R6Class(
           dplyr::filter(ScaleName %in% filterOn)
       }
       
-    },    
+      # Build a lookup table of child -> parent from the internal scale structure
+      # (ScaleName = child, parentNode = parent)
+      private$parent_lookup <- private$scale_structure |>
+        dplyr::select(ScaleName, parentNode) |>
+        dplyr::distinct() |>
+        dplyr::group_by(parentNode) |>
+        dplyr::summarise(
+          NoChildren = dplyr::n(),
+          .groups = "drop"
+        ) |> 
+        na.omit() |>
+        # expand to (Child)Scale, we want this available to join on that level!
+        dplyr::inner_join(private$scale_structure |> 
+                      dplyr::select (ScaleName, parentNode))
+    },
 
     
     #' @description
@@ -283,192 +298,76 @@ ScaleStructure <- R6::R6Class(
     #' \code{DataInFrame$parentNode} \eqn{\longleftarrow} \code{ParentData$ScaleName},
     #' using a left join so that all rows from \code{DataInFrame} are retained
     #' even when there is no matching parent (e.g., for the root).
-    parent_join = function(DataInFrame, ParentData = NULL) {
+    parent_join = function(DataInFrame) {
       
       # Ensure ScaleName column is present in DataInFrame
       if (!"ScaleName" %in% colnames(DataInFrame)) {
-        stop("`DataInFrame` must contain a `ScaleName` column.")
+        if("Scale" %in% colnames(DataInFrame)) {
+          DataInFrame <- dplyr::mutate(ScaleName = Scale)
+        } else 
+        stop("`DataInFrame` must contain a `ScaleName` or a `Scale` column.")
       }
       
-      # Build a lookup table of child -> parent from the internal scale structure
-      # (ScaleName = child, parentNode = parent)
-      parent_lookup <- private$scale_structure |>
-        dplyr::select(ScaleName, parentNode)
+      # Add the parent_lookup to the incoming data
+      DataInFrame |>
+        dplyr::left_join(private$parent_lookup)
       
-      # Add the parentNode name to the incoming data
-      data_with_parent <- DataInFrame |>
-        dplyr::left_join(parent_lookup, by = "ScaleName")
+    },
+    
+    from_to = function(tree_direction = c("up", "down")){
       
-      # If no custom ParentData is supplied, default to using scale_structure itself
-      if (is.null(ParentData)) {
-        ParentData <- private$scale_structure
+      direction <- match.arg(tree_direction)
+      
+      # create a sibling-dataframe with the data from siblings for each row of dataInFrame
+      xpanded_siblings <- private$ordered_structure |>
+        dplyr::select(ScaleName, siblings) |>
+        tidyr::unnest_longer(siblings, values_to = "NeighbourScale")|>
+        dplyr::mutate(NeighbourType = "siblings") 
+      
+      nested <-  private$ordered_structure |>
+        dplyr::select(ScaleName, parentNode) |>
+        dplyr::filter(parentNode != "World") |>
+        dplyr::rename(NeighbourScale = parentNode) |>
+        dplyr::mutate(NeighbourType = "nested")
+
+      encaps <- nested |> # reversed of nested
+        swap_names("NeighbourScale", "ScaleName") |>
+        dplyr::mutate(NeighbourType = "enclosed")
+        
+      neighbours <- dplyr::bind_rows(xpanded_siblings, 
+                                     nested, encaps) |>
+        
+        dplyr::rename(from.Scale = ScaleName,
+                      to.Scale = NeighbourScale) 
+      
+      ord <- private$ordered_structure
+      if (direction == "up") {
+        ord <- ord |>
+          dplyr::arrange(dplyr::desc(.data$depth), .data$file_order)
+      } else {
+        ord <- ord |>
+          dplyr::arrange(.data$depth, .data$file_order)
       }
       
-      # ParentData must have a ScaleName column (parent key)
-      if (!"ScaleName" %in% colnames(ParentData)) {
-        stop("`ParentData` must contain a `ScaleName` column (parent identifier).")
-      }
+      neighbours <- neighbours |>
+        dplyr::mutate(
+          from.Scale = factor(from.Scale, levels = ord$ScaleName, ordered = TRUE),
+          to.Scale   = factor(to.Scale,   levels = ord$ScaleName, ordered = TRUE)
+        ) |>
+        dplyr::arrange(from.Scale, to.Scale) |>
+        dplyr::arrange(from.Scale, to.Scale) |>
+        dplyr::mutate(row_no = dplyr::row_number()) 
       
-      # Perform a left join from child rows to their parent rows:
-      # parentNode in data_with_parent -> ScaleName in ParentData
-      out <- data_with_parent |>
+      neighbours |> 
         dplyr::left_join(
-          ParentData,
-          by = c("parentNode" = "ScaleName"),
-          suffix = c("", "_parent")
-        )
-      
-      out
+          neighbours |>
+            dplyr::select(row_no_rev = row_no,
+                          to.Scale, from.Scale),
+          by = c("from.Scale" = "to.Scale",
+                 "to.Scale" = "from.Scale")
+        ) 
     },
     
-    #' @description
-    #' Join sibling-level data onto each row based on the hierarchy.
-    #'
-    #' For each row in \code{DataInFrame}, the function determines its siblings
-    #' using the internal scale structure and performs an inner join to attach
-    #' the corresponding sibling rows. Because a node may have multiple siblings,
-    #' the result can contain multiple rows per original node.
-    #'
-    #' Two main usage flavours are supported:
-    #' \itemize{
-    #'   \item \strong{"all"}: every sibling is treated symmetrically and may
-    #'     appear as a base node itself; the full inner join of all sibling
-    #'     combinations is returned.
-    #'   \item \strong{"best"}: among a group of siblings, one is considered
-    #'     the preferred or "better" representative based on the original
-    #'     file order in the scale definition; the joined result is filtered
-    #'     to retain only these preferred siblings.
-    #' }
-    #'
-    #' @param DataInFrame A data.frame or tibble containing node-level data.
-    #'   Must include a \code{ScaleName} column identifying the node.
-    #' @param SiblingData Optional data.frame or tibble containing sibling-level
-    #'   data. Must include a \code{ScaleName} column identifying the sibling
-    #'   node. If \code{NULL} (default), the internal scale structure or an
-    #'   associated data table is used as the sibling source.
-    #' @param mode Character scalar indicating how to treat sibling groups.
-    #'   One of:
-    #'   \itemize{
-    #'     \item \code{"all"}: keep all sibling combinations (default).
-    #'     \item \code{"best"}: keep only the "best" sibling per group, where
-    #'       "best" is determined by the original file order in the scale
-    #'       definition (lowest \code{file_order}).
-    #'   }
-    #'
-    #' @return A data.frame/tibble with:
-    #'   \itemize{
-    #'     \item all columns from \code{DataInFrame},
-    #'     \item columns describing the matched sibling(s) from \code{SiblingData}
-    #'       or the internal structure (typically with a suffix such as
-    #'       \code{"_sibling"} where needed),
-    #'     \item and potentially multiple rows per original node, one for each
-    #'       matched sibling (subject to the \code{mode} filtering).
-    #'   }
-    #'
-    #' @details
-    #' The join is conceptually performed by:
-    #' \enumerate{
-    #'   \item Determining, for each \code{ScaleName} in \code{DataInFrame}, the
-    #'     set of sibling names from the hierarchy.
-    #'   \item Expanding rows so that each node-sibling pair becomes a row.
-    #'   \item Performing an inner join between these sibling names and
-    #'     \code{SiblingData} (or the internal structure) on \code{ScaleName}.
-    #'   \item Optionally, if \code{mode = "best"}, filtering rows within each
-    #'     sibling group to keep only the sibling with the most preferred
-    #'     \code{file_order}.
-    #' }
-    sibling_join = function(DataInFrame, SiblingData = NULL,
-                            mode = c("all", "best")) {
-      
-      mode <- match.arg(mode)
-      
-      # Check input
-      if (!"ScaleName" %in% names(DataInFrame)) {
-        stop("`DataInFrame` must contain a `ScaleName` column.")
-      }
-      
-      # Use internal structure as sibling source if none provided
-      if (is.null(SiblingData)) {
-        SiblingData <- private$scale_structure
-      }
-      if (!"ScaleName" %in% names(SiblingData)) {
-        stop("`SiblingData` must contain a `ScaleName` column.")
-      }
-      
-      # 1. Build lookup: ScaleName -> siblings (character vector)
-      #    We assume private$scale_structure has a list-column `siblings`
-      sibling_lookup <- private$scale_structure |>
-        dplyr::select(ScaleName, siblings)
-      
-      # 2. Attach siblings list to each row of DataInFrame
-      data_with_siblings <- DataInFrame |>
-        dplyr::left_join(sibling_lookup, by = "ScaleName")
-      
-      # If there is no `siblings` column (or all are NA), there is nothing to join
-      if (!"siblings" %in% names(data_with_siblings)) {
-        stop("No `siblings` column found in the internal scale structure.")
-      }
-      
-      # 3. Expand rows: one row per node-sibling pair
-      #    (drop rows where siblings is NULL / length 0)
-      expanded <- data_with_siblings |>
-        tidyr::unnest_longer(col = "siblings", values_to = "SiblingName") |>
-        dplyr::filter(!is.na(.data$SiblingName))
-      
-      # If expansion results in zero rows, return an empty join result
-      if (nrow(expanded) == 0) {
-        # Return DataInFrame-like structure, but with sibling columns as join would
-        # Not strictly necessary; simplest is to return empty tibble
-        return(SiblingData[0, , drop = FALSE])
-      }
-      
-      # 4. Inner join on sibling name to SiblingData
-      joined <- expanded |>
-        dplyr::inner_join(
-          SiblingData,
-          by = c("SiblingName" = "ScaleName"),
-          suffix = c("", "_sibling")
-        )
-      
-      # 5. If mode == "best", keep only the "best" sibling per base node
-      #    "best" = sibling with smallest file_order in the scale definition.
-      if (mode == "best") {
-        # We need file_order for the sibling. If SiblingData does not contain
-        # file_order, we pull it from private$scale_structure.
-        if (!"file_order" %in% names(SiblingData)) {
-          sibling_order <- private$scale_structure |>
-            dplyr::select(ScaleName, file_order)
-          
-          joined <- joined |>
-            dplyr::left_join(
-              sibling_order,
-              by = c("SiblingName" = "ScaleName")
-            )
-        }
-        
-        if (!"file_order" %in% names(joined)) {
-          stop("No `file_order` available to determine 'best' sibling.")
-        }
-        
-        # Group by base node (and possibly other identifying columns)
-        # Here we group by the original ScaleName from DataInFrame.
-        joined <- joined |>
-          dplyr::group_by(.data$ScaleName) |>
-          dplyr::slice_min(.data$file_order, with_ties = FALSE) |>
-          dplyr::ungroup()
-      }
-      
-      joined
-    },
-    
-    aggregate_nested_child = function(DataInFrame, fun){
-      
-    },
-
-    aggregate_children = function(DataInFrame, fun){
-      
-    },
-
     #' @description
     #' Walk the structure and apply a function to each node.
     #'
@@ -490,45 +389,25 @@ ScaleStructure <- R6::R6Class(
     #' @return Invisibly, a list of results from \code{fun}, in the order in
     #'   which nodes were processed.
     walk_structure = function(dataInFrame, fun,
-                              direction = c("up", "down"), ...) {
+                              direction = c("up", "down")) {
       
       direction <- match.arg(direction)
       
-      # Join incoming data to ordered structure to have depth/file_order info
       dataIn <- dataInFrame |>
         dplyr::left_join(
           private$ordered_structure |>
             dplyr::select(ScaleName, depth, file_order),
-          by = "ScaleName"
+        by = c("Scale" = "ScaleName")  
         )
       
-      # Determine processing order based on direction
-      ord <- private$ordered_structure
-      if (direction == "up") {
-        # bottom-up: deepest first, then file_order
-        ord <- ord |>
-          dplyr::arrange(dplyr::desc(.data$depth), .data$file_order)
-      } else {
-        # top-down: shallowest first, then file_order
-        ord <- ord |>
-          dplyr::arrange(.data$depth, .data$file_order)
-      }
+      # TODO from_to
       
-      # Prepare result container
-      results <- vector("list", nrow(ord))
+      current_state <- dataIn |> 
+        dplyr::mutate(result = NA) # prep result column
       
-      # Walk in chosen order
-      for (k in seq_len(nrow(ord))) {
-        node_name <- ord$ScaleName[k]
-        
-        # Slice the corresponding rows from dataIn (usually one row)
-        slice <- dataIn[dataIn$ScaleName == node_name, , drop = FALSE]
-        
-        # Apply user function
-        results[[k]] <- fun(slice, ...)
-      }
+      current_state <- do.call(fun, list(current_state))
       
-      invisible(results)
+      invisible(current_state)
     },
     
     #' @description

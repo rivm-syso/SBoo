@@ -335,4 +335,10 @@ to_logical <- function(x) {
   x_num == 1
 }
 
-
+swap_names <- function(.data, col1, col2) {
+  nm <- names(.data)
+  i1 <- match(col1, nm)
+  i2 <- match(col2, nm)
+  nm[c(i1, i2)] <- nm[c(i2, i1)]
+  purrr::set_names(.data, nm)
+}
