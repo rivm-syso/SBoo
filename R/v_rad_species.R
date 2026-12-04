@@ -57,15 +57,7 @@ rad_species <- function(SpeciesName, SubCompartName, ScaleName,
       # RadNuc = RadNuc,
       # RadS = RadS,
 
-      # Some conditions to set defaults for input values
-      Shape = dplyr::case_when(
-        is.na(Shape) | is.null(Shape) ~ 'Sphere',
-        .default = Shape
-      ),
-      RadS = dplyr::case_when(
-        Shape %in% c("Sphere", "Default") & (is.null(RadS)) ~ Shortest_side/2,
-        .default =  RadS
-      ),
+      RadS = if (Shape == "Sphere" & is.null(RadS)) Shortest_side/2 else RadS,
       Vol_RadS = fVol(RadS),
       Vol_RadNuc = fVol(RadNuc),
       Vol_RadCOL = fVol(RadCOL),

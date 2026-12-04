@@ -385,7 +385,7 @@ SBcore <- R6::R6Class("SBcore",
     #' @param varname name of the variable
     fetchDataUnits = function(varname="all"){
       #browser()
-      fd <- private$FetchData(varname)
+      fd <- self$fetchData(varname)
       
       if(varname != "all"){
         unitTable <- private$SB4Ndata[["Units"]]
@@ -435,7 +435,7 @@ SBcore <- R6::R6Class("SBcore",
       theFilter <- private$filterstates
       outframe <- inDataFrame
       for (argName in names(theFilter)) {
-        DimIdNames <- private$FetchData(argName)
+        DimIdNames <- self$fetchData(argName)
         DimName <- names(DimIdNames)[names(DimIdNames) %in% The3D]
         if (any(endsWith(names(outframe), DimName))) {
           FilterDim <- DimIdNames[DimIdNames[,argName] == theFilter[[argName]],DimName]
@@ -649,7 +649,7 @@ SBcore <- R6::R6Class("SBcore",
         }
         # fetch all variables, empty the dataframes and make room for new rows
         uniqvNames <- unique(UpdateRows$varName)
-        baseVars <- lapply(uniqvNames, private$FetchData)
+        baseVars <- lapply(uniqvNames, self$fetchData)
         names(baseVars) <- uniqvNames
         Updated <- lapply(baseVars, function(x) {
           if ("data.frame" %in% class(x)) {
@@ -1266,7 +1266,7 @@ SBcore <- R6::R6Class("SBcore",
         if (length(varName) != 1){
           stop(paste("illegal call to MutateVar; multiple variable names found:", varName))
         }
-        nowVar <- private$FetchData(varName)
+        nowVar <- self$fetchData(varName)
         if (anyNA(nowVar)) {
           stop(paste("non-existing variable:", varName))
         }
@@ -1284,10 +1284,10 @@ SBcore <- R6::R6Class("SBcore",
         #update wannebe, remove newValue
         wannebeVar[!is.na(wannebeVar$newValue), varName] <- wannebeVar$newValue[!is.na(wannebeVar$newValue)]
         wannebeVar$newValue <- NULL
-        private$myReactiveDAG$add_source()
+        private$myReactiveDAG$add_source(name = varName, value = wannebeVar)
         
       } else {# just a number
-        private$myReactiveDAG$add_source()
+        private$myReactiveDAG$add_source(name = varName, value = wannebeVar)
       }
     },
 

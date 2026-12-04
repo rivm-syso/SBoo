@@ -24,13 +24,32 @@ fVol <- function(rad_particle = NULL,
   }
   
   
-  volume <- dplyr::case_when(
-    Shape == 'Ellipsoid' ~ (1/6) * pi * Longest_side * Intermediate_side * Shortest_side,
-    Shape %in% c("Cube", "Box", "Film") ~  Longest_side * Intermediate_side * Shortest_side,
-    Shape %in% c("Cylindric - circular", "Fiber") ~  pi * (Shortest_side / 2)^2 * Longest_side,
-    Shape == "Cylindric - elliptic" ~  pi * (Intermediate_side  / 2) * (Shortest_side  / 2) * Longest_side, 
-    .default = (4/3) * pi * (Shortest_side/2)^3 # Sphere
-    )
+  volume <- switch(
+    Shape,
+    "Ellipsoid" =
+      (1/6) * pi * Longest_side * Intermediate_side * Shortest_side,
+    
+    "Cube" =
+      Longest_side * Intermediate_side * Shortest_side,
+    
+    "Box" =
+      Longest_side * Intermediate_side * Shortest_side,
+    
+    "Film" =
+      Longest_side * Intermediate_side * Shortest_side,
+    
+    "Cylindric - circular" =
+      pi * (Shortest_side / 2)^2 * Longest_side,
+    
+    "Fiber" =
+      pi * (Shortest_side / 2)^2 * Longest_side,
+    
+    "Cylindric - elliptic" =
+      pi * (Intermediate_side / 2) * (Shortest_side / 2) * Longest_side,
+    
+    # default (Sphere or anything else)
+    (4/3) * pi * (Shortest_side / 2)^3
+  )
   
   return(volume)
   # if (is.na(Shape) || is.null(Shape)){
