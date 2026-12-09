@@ -8,24 +8,47 @@ x_River2Sea <- function (RiverDischarge,
                          dischargeFRAC, 
                          parent){ 
 
-  # find seaBox
-  find_sea <- function(riverbox){
-    # if scale has sea, return else parent; walk or recursive?
-    browser()
-    parentsea <- parent$states$asDataFrame |>
-      dplyr::filter(Scale == riverbox$Scale & SubCompart == "sea")
-    riverbox$result 
-  }
+  # helper data, which (kind) parent scale relations? We need the enclosing parent that may have sea
+  parent_scale <- parent$from_toScaleAdvection() |>
+    dplyr::filter(NeighbourType == "nested") |>
+    dplyr::select(from.Scale, to.Scale)
+
+  # helper data, which scales have sea? 
+  scale_sea <- parent$states$asDataFrame |>
+    dplyr::filter(SubCompart == "sea") |>
+    dplyr::select(-Species, -Abbr) |>
+    dplyr::distinct() 
   
-  out <- dplyr::inner_join(RiverDischarge, dischargeFRAC) |>
+  # from river
+  riverbox <- dplyr::inner_join(RiverDischarge, dischargeFRAC) |>
     dplyr::mutate(River2Sea = RiverDischarge * (1 - dischargeFRAC)) |>
-    dplyr::select(Scale, SubCompart, River2Sea) |>
-    find_sea() # own level
+    # filter > 0
+    dplyr::select(Scale, River2Sea)
   
-  # possibly parent levels 
-  out <- parent$parent_walk(out, find_sea)
+  # add a sea-scale from an nesting scale, if a scale has no sea
+  riverbox <- riverbox |> 
+    dplyr::left_join(scale_sea) 
   
-  # out <- parent$FromDataAndTo("x_River2Sea") # wrong, the sea may be in an non-local scale!
+  riverbox_with_sea <- riverbox |>
+    dplyr::filter(SubCompart == "sea") |>
+    dplyr::rename(from.Scale = Scale,
+                  to.SubCompart = SubCompart) |>
+    dplyr::mutate(from.SubCompart = "river",
+                  to.Scale = from.Scale) 
+  
+  #should this be in a loop, for nesting levels beyond local scale??
+  riverbox_without_sea <- riverbox |>
+    dplyr::filter(is.na(SubCompart)) |>
+    dplyr::left_join(parent_scale, by = c("Scale" = "from.Scale")) |>
+    dplyr::rename(from.Scale = Scale,
+                  to.SubCompart = SubCompart) |>
+    dplyr::mutate(from.SubCompart = "river") 
+  
+  out <- dplyr::bind_rows(
+    riverbox_with_sea,
+    riverbox_without_sea
+  ) 
+  
   return(out)
   
   # x_ContRiver2Reg <- sum(all.x_ContRiver2Reg$flow) #sum to force an atomic number ?
