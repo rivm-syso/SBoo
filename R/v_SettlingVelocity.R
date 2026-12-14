@@ -27,9 +27,10 @@ SettlingVelocity <- function(rad_species,
                              DynViscAirStandard,
                              Matrix,SubCompartName, ScaleName,
                              DragMethod,
-                             MinSettVel, Regional_and_Continental_deepocean, VelInput,
+                             MinSettVel, 
+                             VelInput,
                              parent, SpeciesName) {
-  
+
   if (is.null(Shape)) Shape <- "Sphere"
   
   if (length(Longest_side) == 1 && is.na(Longest_side))
@@ -54,6 +55,7 @@ SettlingVelocity <- function(rad_species,
     dplyr::left_join(rad_species, by=c("Scale", "SubCompart", "Species")) |>
     dplyr::left_join(rho_species, by=c("Scale", "SubCompart", "Species")) |>
     dplyr::left_join(rhoMatrix, by=c("Matrix")) |>
+    dplyr::filter(!is.na(rad_species)) |>
     dplyr::mutate(
       # Functions: take rad_species as vector and Shape and all sides as single value, function return vector
       Cunningham = f_Cunningham(rad_species),

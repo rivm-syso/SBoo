@@ -27,6 +27,7 @@ k_Resuspension <- function(VertDistance, # SettlVelocitywater
                            Matrix,
                            SpeciesName, ScaleName, SubCompartName, Test, Regional_and_Continental_deepocean,
                            SettlingVelocity, parent) {
+
   # Making to dataframe
   to_water <- ScaleName |>
     tidyr::expand_grid(SubCompartName, SpeciesName) |>

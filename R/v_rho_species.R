@@ -15,7 +15,7 @@
 #' @return rho_species, approach to calculate density of species in air or water [kg.m-3]
 #' @export
 rho_species <- function (SpeciesName, SubCompartName,ScaleName,
-                         RhoS, RadS, 
+                         RhoS, #RadS, 
                          RadCOL, RadCP, RhoCOL, RhoCP,
                          RhoNuc, RadNuc, 
                          NumConcNuc, NumConcAcc,
@@ -25,6 +25,8 @@ rho_species <- function (SpeciesName, SubCompartName,ScaleName,
   # if (!Shape %in% c("Ellipsoid", "Cube", "Box", "Film", "Cylindric - circular", "Cylindric - elliptic", "Fiber", "Sphere", "Default")) {
   #   stop("Invalid Shape! Please choose from Sphere, Ellipsoid, Cube, Box, Cylindric - circular, Fiber, or Cylindric - elliptic.")
   # }
+  
+  #browser()
   
   out <- ScaleName |>
     tidyr::expand_grid(SubCompartName, SpeciesName) |>
@@ -36,21 +38,36 @@ rho_species <- function (SpeciesName, SubCompartName,ScaleName,
     dplyr::left_join(NumConcAcc, by=c("Scale")) |>
     parent$states$clipStates() |>
     dplyr::mutate(
-      RhoS = RhoS, RadS = RadS,RhoNuc = RhoNuc,RadNuc =RadNuc, Shape = Shape, Shortest_side=Shortest_side,Intermediate_side=Intermediate_side, Longest_side=Longest_side,
-      # Some conditions to set defaults for input values
+      RhoS = RhoS, RhoNuc = RhoNuc,RadNuc =RadNuc, Shape = Shape, Shortest_side=Shortest_side,Intermediate_side=Intermediate_side, Longest_side=Longest_side,
+    )|>
+    dplyr::mutate(
       Shape = dplyr::case_when(
         is.na(Shape) | is.null(Shape) ~ 'Default',
         TRUE ~ Shape
+      )
+    ) |>
+    # mutate(
+    #   RadS = dplyr::case_when(
+    #     Shape %in% c("Sphere", "Default") & (is.na(RadS) | is.null(RadS)) ~ Shortest_side/2,
+    #     TRUE ~ RadS
+    #   )
+    # )|>
+    dplyr::mutate(
+      RhoS = RhoS, RhoNuc = RhoNuc,RadNuc =RadNuc, Shape = Shape, Shortest_side=Shortest_side,Intermediate_side=Intermediate_side, Longest_side=Longest_side,
+      # Some conditions to set defaults for input values
+      Shape = dplyr::case_when(
+        is.na(Shape) | is.null(Shape) ~ "Sphere",
+        TRUE ~ Shape
       ),
-      RadS = dplyr::case_when(
-        Shape %in% c("Sphere", "Default") & (is.na(RadS) | is.null(RadS)) ~ Shortest_side/2,
-        TRUE ~ RadS
-      ),
-      Vol_RadS = fVol(RadS),
-      Vol_RadNuc = fVol(RadNuc),
-      Vol_RadCOL = fVol(RadCOL),
-      Vol_RadCP = fVol(RadCP),
-      Vol_shape = fVol(rad_particle=RadS, Shape = Shape,Longest_side = Longest_side,Intermediate_side = Intermediate_side,Shortest_side = Shortest_side)
+      # RadS = dplyr::case_when(
+      #   Shape %in% c("Sphere", "Default") & (is.na(RadS) | is.null(RadS)) ~ Shortest_side/2,
+      #   TRUE ~ RadS
+      # ),
+      #Vol_RadS = fVol(Shortest_side = Shortest_side),
+      Vol_RadNuc = fVol(rad_particle = RadNuc),
+      Vol_RadCOL = fVol(rad_particle = RadCOL),
+      Vol_RadCP = fVol(rad_particle = RadCP),
+      Vol_shape = fVol(Shape = unique(Shape), Longest_side = Longest_side,Intermediate_side = Intermediate_side,Shortest_side = Shortest_side)
     ) |>
     dplyr::ungroup() |>
     dplyr::mutate(
@@ -60,15 +77,15 @@ rho_species <- function (SpeciesName, SubCompartName,ScaleName,
           (ScaleName %in% c("Regional", "Continental") & SubCompartName == "deepocean" & (isFALSE(Regional_and_Continental_deepocean) | is.na(Regional_and_Continental_deepocean) | Regional_and_Continental_deepocean == "FALSE")) ~
           NA_real_,
         Shape %in% c("Sphere", "Default") & SpeciesName == 'Aggregated' & SubCompart == 'air' ~
-          (((NumConcNuc*(RhoNuc*Vol_RadNuc+RhoS*Vol_RadS))+(NumConcAcc*(RhoCOL*(Vol_RadCOL)+RhoS*Vol_RadS))) /
-          (NumConcNuc+NumConcAcc)) / (((NumConcNuc*(Vol_RadS+((Vol_RadNuc))))+(NumConcAcc*(Vol_RadS+(Vol_RadCOL)))) /
+          (((NumConcNuc*(RhoNuc*Vol_RadNuc+RhoS*Vol_shape))+(NumConcAcc*(RhoCOL*(Vol_RadCOL)+RhoS*Vol_shape))) /
+          (NumConcNuc+NumConcAcc)) / (((NumConcNuc*(Vol_shape+((Vol_RadNuc))))+(NumConcAcc*(Vol_shape+(Vol_RadCOL)))) /
           (NumConcNuc+NumConcAcc)),
         
         Shape %in% c("Sphere", "Default") & SpeciesName == 'Aggregated' & SubCompart != 'air' ~
-          (RhoS*Vol_RadS + RhoCOL*Vol_RadCOL) / (Vol_RadS + Vol_RadCOL),
+          (RhoS*Vol_shape + RhoCOL*Vol_RadCOL) / (Vol_shape + Vol_RadCOL),
         
         Shape %in% c("Sphere", "Default") & SpeciesName == 'Attached' ~ 
-          (RhoS*Vol_RadS + RhoCP*Vol_RadCP) / (Vol_RadCP + Vol_RadS),
+          (RhoS*Vol_shape + RhoCP*Vol_RadCP) / (Vol_RadCP + Vol_shape),
         
         Shape %in% c("Ellipsoid", "Cube", "Box", "Film", "Cylindric - circular", "Cylindric - elliptic", "Fiber") & SpeciesName == 'Aggregated' & SubCompart == 'air'~
           (((NumConcNuc * (RhoS * Vol_shape + RhoNuc * Vol_RadNuc)) + (NumConcAcc * (RhoS * Vol_shape + RhoCOL * Vol_RadCOL))) / (NumConcNuc + NumConcAcc)) /

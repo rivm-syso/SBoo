@@ -15,15 +15,18 @@ fVol <- function(rad_particle = NULL,
                  Longest_side = Shortest_side, 
                  Intermediate_side = Shortest_side 
                  ){
-
+  #browser()
   if (is.null(Shortest_side)){
-    #check at least one of rad_particle or Shortest_side
+    # check at least one of rad_particle or Shortest_side
     if (is.null(rad_particle)) {
       stop("in fVol; at least either rad_particle, or Shortest_side should have a value")
-    } else Shortest_side <- rad_particle / 2
+    } else Shortest_side <- rad_particle * 2
   }
   
-  
+  if(is.null(Shape)){
+    Shape = "Sphere" # for calculating the volume of natural particles
+  }
+
   volume <- switch(
     Shape,
     "Ellipsoid" =
@@ -47,12 +50,15 @@ fVol <- function(rad_particle = NULL,
     "Cylindric - elliptic" =
       pi * (Intermediate_side / 2) * (Shortest_side / 2) * Longest_side,
     
+    #"Sphere" = 
     # default (Sphere or anything else)
     (4/3) * pi * (Shortest_side / 2)^3
   )
   
   return(volume)
-  # if (is.na(Shape) || is.null(Shape)){
+}
+
+# if (is.na(Shape) || is.null(Shape)){
   #   Shape <- "Default"
   # }
   # 
@@ -96,6 +102,3 @@ fVol <- function(rad_particle = NULL,
   # } else {
   #   stop("Invalid Shape! Please choose from Sphere, Ellipsoid, Cube, Box, Film, Fiber, Cylindric - circular, or Cylindric - elliptic.")
   # }
-  
-}
-

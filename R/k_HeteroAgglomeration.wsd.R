@@ -38,7 +38,9 @@
 # #' @seealso \code{\link{f_Brown}}, \code{\link{f_Inter}} and \code{\link{f_Grav}}
 #' @export
 
-k_HeteroAgglomeration.wsd <- function(alpha, COL,SUSP, Shear,RadS,RhoS,Shape,RadCOL,RadCP,Temp,DynViscWaterStandard,RhoCOL,RhoCP,rhoMatrix,Udarcy,FRACs,hamakerSP.w,
+k_HeteroAgglomeration.wsd <- function(alpha, COL,SUSP, Shear,
+                                      #RadS,
+                                      RhoS,Shape,RadCOL,RadCP,Temp,DynViscWaterStandard,RhoCOL,RhoCP,rhoMatrix,Udarcy,FRACs,hamakerSP.w,
                                       Matrix, SpeciesName,SubCompartName, ScaleName,
                                       Longest_side, Intermediate_side, Shortest_side, 
                                       DragMethod, Regional_and_Continental_deepocean, parent){
@@ -69,13 +71,17 @@ k_HeteroAgglomeration.wsd <- function(alpha, COL,SUSP, Shear,RadS,RhoS,Shape,Rad
 
     dplyr::mutate( 
       ColInter = dplyr::case_when(
-        Matrix == 'water' & to.Species == 'Small' ~ f_Inter(Shear,RadS,radius_Otherparticle = RadCOL),
-        Matrix == 'water' & to.Species == 'Large' ~ f_Inter(Shear,RadS,radius_Otherparticle = RadCP),
+        Matrix == 'water' & to.Species == 'Small' ~ f_Inter(Shear = Shear,
+                                                            from.radius = (Shortest_side/2),
+                                                            radius_Otherparticle = RadCOL),
+        Matrix == 'water' & to.Species == 'Large' ~ f_Inter(Shear = Shear,
+                                                            from.radius = (Shortest_side/2),
+                                                            radius_Otherparticle = RadCP),
         TRUE ~ NA
       ),
       ColBrown = dplyr::case_when(
-        Matrix %in% c('soil', 'water', 'sediment') & to.Species == 'Small' ~ f_Brown(Temp=Temp, viscosity=DynViscWaterStandard, radius=RadS,radius_Otherparticle = RadCOL),
-        Matrix == 'water' & to.Species == 'Large' ~ f_Brown(Temp=Temp, viscosity=DynViscWaterStandard, radius=RadS,radius_Otherparticle = RadCP),
+        Matrix %in% c('soil', 'water', 'sediment') & to.Species == 'Small' ~ f_Brown(Temp=Temp, viscosity=DynViscWaterStandard, radius=(Shortest_side/2), radius_Otherparticle = RadCOL),
+        Matrix == 'water' & to.Species == 'Large' ~ f_Brown(Temp=Temp, viscosity=DynViscWaterStandard, radius=(Shortest_side/2),radius_Otherparticle = RadCP),
         TRUE ~ NA
       ),
       rho_Otherparticle = dplyr::case_when(
@@ -88,7 +94,7 @@ k_HeteroAgglomeration.wsd <- function(alpha, COL,SUSP, Shear,RadS,RhoS,Shape,Rad
     dplyr::mutate(
       ColGrav = f_Grav(rhoParticle= RhoS,radius_Otherparticle = RadCOL,rho_Otherparticle = rho_Otherparticle, rhoFluid = rhoMatrix,DynViscWaterStandard = DynViscWaterStandard,
                        Matrix=Matrix,SubCompartName=SubCompartName, Shape=Shape,Longest_side=Longest_side, Intermediate_side=Intermediate_side, 
-                       Shortest_side=RadS*2, DragMethod=DragMethod)
+                       Shortest_side=Shortest_side, DragMethod=DragMethod)
     )
   out <- out |>
     dplyr::mutate(
@@ -97,16 +103,16 @@ k_HeteroAgglomeration.wsd <- function(alpha, COL,SUSP, Shear,RadS,RhoS,Shape,Rad
         Matrix == 'water' & to.Species == 'Large' ~  f_NumConc(rad_particle=RadCP, rho_particle=RhoCP, MasConc=SUSP),
         TRUE ~ NA
       ),
-      DiffS.w = f_Diffusivity(Matrix=Matrix, Temp = Temp, DynVisc=DynViscWaterStandard, rad_species=RadS),
+      DiffS.w = f_Diffusivity(Matrix=Matrix, Temp = Temp, DynVisc=DynViscWaterStandard, rad_species=(Shortest_side/2)),
       Por = 1-FRACs,
       GammPDF = (1-Por)^(1/3),
       ASPDF = (2*(1-GammPDF^5))/(2-3*GammPDF+3*GammPDF^5-2*GammPDF^6),
-      aspectratioSFP = RadS/RadCP,
+      aspectratioSFP = (Shortest_side/2)/RadCP,
       PecletNumberFP = (Udarcy*2*RadCP)/(DiffS.w),
       vdWaalsNumberSFP = hamakerSP.w/(kboltz*Temp),
       BrownSFP = 2.4*ASPDF^(1/3)*aspectratioSFP^(-0.081)*PecletNumberFP^-0.715*vdWaalsNumberSFP^0.053,
       InterceptSFP = 0.55*aspectratioSFP^1.55*PecletNumberFP^-0.125*vdWaalsNumberSFP^0.125,
-      GravNumberS = (2*RadS^2*(RhoS-rhoWater)*GN)/(9*DynViscWaterStandard*Udarcy),
+      GravNumberS = (2*(Shortest_side/2)^2*(RhoS-rhoWater)*GN)/(9*DynViscWaterStandard*Udarcy),
       GravSFP = 0.22*aspectratioSFP^-0.24*GravNumberS^1.11*vdWaalsNumberSFP^0.053,
       fTotalSFP = BrownSFP+InterceptSFP+GravSFP,
       Filter = (3/2)*(1-Por)/(2*RadCP*Por),

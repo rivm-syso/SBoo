@@ -18,14 +18,24 @@
 #' @export
 rad_species <- function(SpeciesName, SubCompartName, ScaleName,
                         RadCOL, RadCP, RadNuc,
-                        RadS, NumConcNuc, NumConcAcc,
+                        #RadS, 
+                        NumConcNuc, NumConcAcc,
                         Shortest_side, Intermediate_side,
                         Longest_side, Shape,
                         parent) {
   
+  
+  browser()
+  
   if (is.null(Shape)) {
     Shape = "Sphere"
   }
+  
+  # First check and do warnings/stops
+  if (Shape %in% c('Sphere', 'Default') & (is.null(Shortest_side))) {
+    stop(paste("For", Shape, "shape a side dimension is missing (Shortest_side)"))
+  }
+  
   # First check and do warnings/stops
   if (Shape %in% c('Ellipsoid', 'Cube', 'Box', 'Film', 'Cylindric - elliptic') & 
       ( is.null(Shortest_side) ||
@@ -47,7 +57,9 @@ rad_species <- function(SpeciesName, SubCompartName, ScaleName,
     dplyr::left_join(RadCOL, by=c("SubCompart")) |>
     dplyr::left_join(RadCP, by=c("SubCompart")) |>
     dplyr::left_join(NumConcNuc, by=c("Scale")) |>
-    dplyr::left_join(NumConcAcc, by=c("Scale")) |>
+    dplyr::left_join(NumConcAcc, by=c("Scale")) # |>
+  
+  out <- out |>
     dplyr::mutate(
       # # Some input constants js: can remain constants
       # Shortest_side = Shortest_side,
@@ -57,14 +69,16 @@ rad_species <- function(SpeciesName, SubCompartName, ScaleName,
       # RadNuc = RadNuc,
       # RadS = RadS,
 
-      RadS = if (Shape == "Sphere" & is.null(RadS)) Shortest_side/2 else RadS,
-      Vol_RadS = fVol(RadS),
-      Vol_RadNuc = fVol(RadNuc),
-      Vol_RadCOL = fVol(RadCOL),
-      Vol_RadCP = fVol(RadCP),
+      #RadS = if (Shape == "Sphere" & is.null(RadS)) Shortest_side/2 else RadS,
+      #Vol_RadS = fVol(RadS),
+      Vol_RadNuc = fVol(rad_particle = RadNuc),
+      Vol_RadCOL = fVol(rad_particle = RadCOL),
+      Vol_RadCP = fVol(rad_particle = RadCP),
       Vol_shape = fVol(Shape = Shape,Longest_side = Longest_side,Intermediate_side = Intermediate_side,Shortest_side = Shortest_side)
-    ) |>
-    
+    ) 
+
+  
+out <- out |>    
     # Determine rad species
     dplyr::mutate(
       rad_species = dplyr::case_when(
@@ -75,19 +89,19 @@ rad_species <- function(SpeciesName, SubCompartName, ScaleName,
         #   NA,
 
         # 2nd : if its a Sphere or Default and Nanoparticle return RadS
-        Shape %in% c("Sphere", "Default") & SpeciesName == 'Nanoparticle' ~ RadS,
+        Shape %in% c("Sphere", "Default") & SpeciesName == 'Nanoparticle' ~ Shortest_side/2,
 
         # 3rd : if its a Sphere or Default and aggregate and air return calculated rad particle
         Shape %in% c("Sphere", "Default") & SpeciesName == 'Aggregated' & SubCompart == 'air' ~
-          (((NumConcNuc * (Vol_RadS + Vol_RadNuc)) + (NumConcAcc * (Vol_RadS + Vol_RadCOL))) / (NumConcNuc + NumConcAcc) / ((4 / 3) * pi))^(1 / 3),
+          (((NumConcNuc * (Vol_shape + Vol_RadNuc)) + (NumConcAcc * (Vol_shape + Vol_RadCOL))) / (NumConcNuc + NumConcAcc) / ((4 / 3) * pi))^(1 / 3),
 
         # 4th : if its a Sphere or Default and aggregate and NOT air return calculated rad particle
         Shape %in% c("Sphere", "Default") & SpeciesName == 'Aggregated' & SubCompart != 'air' ~
-          ((Vol_RadS + Vol_RadCOL) / ((4 / 3) * pi))^(1 / 3),
+          ((Vol_shape + Vol_RadCOL) / ((4 / 3) * pi))^(1 / 3),
 
         # 5th : if its a Sphere or Default and attached and ANY subcompart return calculated rad particle
         Shape %in% c("Sphere", "Default") & SpeciesName == 'Attached' ~
-          ((Vol_RadS + Vol_RadCP) / ((4 / 3) * pi))^(1 / 3),
+          ((Vol_shape + Vol_RadCP) / ((4 / 3) * pi))^(1 / 3),
         
         # 6th : if sphere but anything else
         Shape %in% c("Sphere", "Default") & !SpeciesName  %in% c("Attached", "Aggregated", "Nanoparticle") ~
