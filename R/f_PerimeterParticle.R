@@ -15,7 +15,6 @@ f_PerimeterParticle <- function(rad_particle,
                                 Intermediate_side = NULL, 
                                 Shortest_side = NULL) {
   
-  #browser()
   if (is.na(Shape) || is.null(Shape)){
     Shape <- "Sphere"  # for calculating the perimeter of natural particles
   }

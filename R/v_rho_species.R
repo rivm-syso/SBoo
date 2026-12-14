@@ -25,9 +25,7 @@ rho_species <- function (SpeciesName, SubCompartName,ScaleName,
   # if (!Shape %in% c("Ellipsoid", "Cube", "Box", "Film", "Cylindric - circular", "Cylindric - elliptic", "Fiber", "Sphere", "Default")) {
   #   stop("Invalid Shape! Please choose from Sphere, Ellipsoid, Cube, Box, Cylindric - circular, Fiber, or Cylindric - elliptic.")
   # }
-  
-  #browser()
-  
+
   out <- ScaleName |>
     tidyr::expand_grid(SubCompartName, SpeciesName) |>
     dplyr::left_join(RadCOL, by=c("SubCompart")) |>
@@ -46,12 +44,6 @@ rho_species <- function (SpeciesName, SubCompartName,ScaleName,
         TRUE ~ Shape
       )
     ) |>
-    # mutate(
-    #   RadS = dplyr::case_when(
-    #     Shape %in% c("Sphere", "Default") & (is.na(RadS) | is.null(RadS)) ~ Shortest_side/2,
-    #     TRUE ~ RadS
-    #   )
-    # )|>
     dplyr::mutate(
       RhoS = RhoS, RhoNuc = RhoNuc,RadNuc =RadNuc, Shape = Shape, Shortest_side=Shortest_side,Intermediate_side=Intermediate_side, Longest_side=Longest_side,
       # Some conditions to set defaults for input values
@@ -59,11 +51,6 @@ rho_species <- function (SpeciesName, SubCompartName,ScaleName,
         is.na(Shape) | is.null(Shape) ~ "Sphere",
         TRUE ~ Shape
       ),
-      # RadS = dplyr::case_when(
-      #   Shape %in% c("Sphere", "Default") & (is.na(RadS) | is.null(RadS)) ~ Shortest_side/2,
-      #   TRUE ~ RadS
-      # ),
-      #Vol_RadS = fVol(Shortest_side = Shortest_side),
       Vol_RadNuc = fVol(rad_particle = RadNuc),
       Vol_RadCOL = fVol(rad_particle = RadCOL),
       Vol_RadCP = fVol(rad_particle = RadCP),

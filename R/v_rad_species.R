@@ -24,9 +24,6 @@ rad_species <- function(SpeciesName, SubCompartName, ScaleName,
                         Longest_side, Shape,
                         parent) {
   
-  
-  browser()
-  
   if (is.null(Shape)) {
     Shape = "Sphere"
   }
@@ -61,24 +58,11 @@ rad_species <- function(SpeciesName, SubCompartName, ScaleName,
   
   out <- out |>
     dplyr::mutate(
-      # # Some input constants js: can remain constants
-      # Shortest_side = Shortest_side,
-      # Intermediate_side = Intermediate_side,
-      # Longest_side = Longest_side,
-      # Shape = Shape,
-      # RadNuc = RadNuc,
-      # RadS = RadS,
-
-      #RadS = if (Shape == "Sphere" & is.null(RadS)) Shortest_side/2 else RadS,
-      #Vol_RadS = fVol(RadS),
       Vol_RadNuc = fVol(rad_particle = RadNuc),
       Vol_RadCOL = fVol(rad_particle = RadCOL),
       Vol_RadCP = fVol(rad_particle = RadCP),
       Vol_shape = fVol(Shape = Shape,Longest_side = Longest_side,Intermediate_side = Intermediate_side,Shortest_side = Shortest_side)
-    ) 
-
-  
-out <- out |>    
+    ) |>    
     # Determine rad species
     dplyr::mutate(
       rad_species = dplyr::case_when(

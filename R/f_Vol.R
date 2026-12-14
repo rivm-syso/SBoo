@@ -15,7 +15,7 @@ fVol <- function(rad_particle = NULL,
                  Longest_side = Shortest_side, 
                  Intermediate_side = Shortest_side 
                  ){
-  #browser()
+
   if (is.null(Shortest_side)){
     # check at least one of rad_particle or Shortest_side
     if (is.null(rad_particle)) {
