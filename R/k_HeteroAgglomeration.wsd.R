@@ -57,9 +57,9 @@ k_HeteroAgglomeration.wsd <- function(alpha, COL,SUSP, Shear,
     dplyr::left_join(Matrix) |> 
     dplyr::left_join(rhoMatrix) 
 
-  rhoWater = out |>
+  rhoWater = rhoMatrix |>
     dplyr::filter(Matrix == "water") |>
-    dplyr::pull(rhoMatrix) |> head(1)
+    dplyr::pull(rhoMatrix)
   
   # Extend non-species related
   args <- c("out", "COL", "SUSP", "Shear","RadCOL","RadCP","Temp","RhoCOL","RhoCP","Udarcy", "FRACs", "SubCompartName")
