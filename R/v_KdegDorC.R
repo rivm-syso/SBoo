@@ -50,7 +50,7 @@ KdegDorC <- function(species, Compartment,
           TRUE ~ NA))
      
      out <- out |>
-       mutate(
+       dplyr::mutate(
         KdegDorC = dplyr::case_when(
           # Soils
           Matrix == 'sediment' & is.na(kdeg) ~ 0.1*Q.10^(13/10)*log(2)/half_lifes_corrected_biodegtest/(3600*24),

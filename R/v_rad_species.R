@@ -24,53 +24,51 @@ rad_species <- function(SpeciesName, SubCompartName, ScaleName,
                         Longest_side, Shape,
                         parent) {
   
-  if (is.null(Shape)) {
-    Shape = "Sphere"
-  }
-  
-  # First check and do warnings/stops
-  if (Shape %in% c('Sphere', 'Default') & (is.null(Shortest_side))) {
-    stop(paste("For", Shape, "shape a side dimension is missing (Shortest_side)"))
-  }
-  
-  # First check and do warnings/stops
-  if (Shape %in% c('Ellipsoid', 'Cube', 'Box', 'Film', 'Cylindric - elliptic') & 
-      ( is.null(Shortest_side) ||
-        is.null(Longest_side) ||
-        is.null(Shortest_side))) {
-    stop(paste("For", Shape, "shape a side dimension is missing (e.g. Intermediate_side)"))
-  }
-  
-  if (Shape %in% c("Cylindric - circular", "Fiber") & 
-      ( is.null(Longest_side) ||
-        is.null(Shortest_side)
-       )) {
-    stop(paste("For", Shape, "shape a side dimension is missing (e.g. Longest_side"))
-  }
- 
   out <- ScaleName |>
     tidyr::expand_grid(SubCompartName, SpeciesName) |>
     parent$states$clipStates() |>
     dplyr::left_join(RadCOL, by=c("SubCompart")) |>
     dplyr::left_join(RadCP, by=c("SubCompart")) |>
     dplyr::left_join(NumConcNuc, by=c("Scale")) |>
-    dplyr::left_join(NumConcAcc, by=c("Scale")) # |>
+    dplyr::left_join(NumConcAcc, by=c("Scale")) 
+
+  #backward compatible
+  if (is.data.frame(Shape)){
+    out <- out |>
+      dplyr::left_join(Shape)
+  } else {
+    if (is.na(Shape)) {
+      Shape = "Sphere"
+    }
+  }
+  
+  # # First check and do warnings/stops
+  # if (Shape %in% c('Ellipsoid', 'Cube', 'Box', 'Film', 'Cylindric - elliptic') & 
+  #     ( is.null(Intermediate_side) ||
+  #       is.null(Longest_side) )) {
+  #   stop(paste("For", Shape, "shape a side dimension is missing (e.g. Intermediate_side)"))
+  # }
+  # 
+  # if (Shape %in% c("Cylindric - circular", "Fiber") & 
+  #     ( is.null(Longest_side) ||
+  #       is.null(Shortest_side)
+  #      )) {
+  #   stop(paste("For", Shape, "shape a side dimension is missing (e.g. Longest_side"))
+  # }
+  # 
+  # |>
   
   out <- out |>
     dplyr::mutate(
-      Vol_RadNuc = fVol(rad_particle = RadNuc),
-      Vol_RadCOL = fVol(rad_particle = RadCOL),
-      Vol_RadCP = fVol(rad_particle = RadCP),
-      Vol_shape = fVol(Shape = Shape,Longest_side = Longest_side,Intermediate_side = Intermediate_side,Shortest_side = Shortest_side)
+      Vol_shape = fVol(Shape = Shape,Longest_side = Longest_side,Intermediate_side = Intermediate_side,Shortest_side = Shortest_side),
+      Vol_RadNuc = fVol(Shortest_side = RadNuc * 2),
+      Vol_RadCOL = fVol(Shortest_side = RadCOL * 2),
+      Vol_RadCP = fVol(Shortest_side = RadCP * 2)
     ) |>    
     # Determine rad species
     dplyr::mutate(
       rad_species = dplyr::case_when(
-        # No longer relevant to check
-        # # 1st : if any compartment in global or deepocean in regional and continental == NA (any shape)
-        # (ScaleName %in% c("Tropic", "Moderate", "Arctic") & SubCompartName %in% c("freshwatersediment", "lakesediment", "lake", "river", "agriculturalsoil", "othersoil")) |
-        #   (ScaleName %in% c("Regional", "Continental") & SubCompartName == "deepocean" & (isFALSE(Regional_and_Continental_deepocean) | is.na(Regional_and_Continental_deepocean) | Regional_and_Continental_deepocean == "FALSE")) ~
-        #   NA,
+        SpeciesName == "Molecular" ~ RadCP * 2, # we assume absorption to the natural, round particle 
 
         # 2nd : if its a Sphere or Default and Nanoparticle return RadS
         Shape %in% c("Sphere", "Default") & SpeciesName == 'Nanoparticle' ~ Shortest_side/2,

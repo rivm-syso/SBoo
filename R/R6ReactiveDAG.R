@@ -21,6 +21,12 @@ ReactiveDAG <- R6::R6Class(
     },
     
     add_source = function(name, value = NULL) {
+      if (is.character(value) &&
+          length(value) == 1L &&
+          !is.na(value) &&
+          value == "NA") { # from json
+        value <- NA
+      } 
       shiny::withReactiveDomain(self$session, {
         self$sources[[name]] <- shiny::reactiveVal(value)
       })

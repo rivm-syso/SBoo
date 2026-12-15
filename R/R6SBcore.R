@@ -65,11 +65,12 @@ SBcore <- R6::R6Class("SBcore",
       
       message("processes (besides advection) ", do.call(paste, as.list(processes4Mode)))
       
-      # assuming unknown variable should be NA (function should raise the error)
-      SBvars$missing_vars
-      misvarstr <- do.call(paste, SBvars$missing_vars)
-      lapply(SBvars$missing_vars, function(x) private$myReactiveDAG$add_source(x, NULL))
-      message(paste("unknown parameters (set to NULL): ", misvarstr))
+      # unknown variables should cause failure with message
+      if (length(SBvars$missing_vars) > 0) {
+        misvarstr <- do.call(paste, SBvars$missing_vars)
+        lapply(SBvars$missing_vars, function(x) private$myReactiveDAG$add_source(x, NA))
+        warning(paste("unknown parameters (set to NA): ", misvarstr))
+      }
       
       # store (names of) flows and processes for UpdateKaas()
       private$flows <- unique(flows$FlowName)

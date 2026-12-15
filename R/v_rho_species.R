@@ -20,7 +20,7 @@ rho_species <- function (SpeciesName, SubCompartName,ScaleName,
                          RhoNuc, RadNuc, 
                          NumConcNuc, NumConcAcc,
                          Shortest_side, Intermediate_side,
-                         Longest_side, Shape, Regional_and_Continental_deepocean,
+                         Longest_side, Shape,
                          parent){
   # if (!Shape %in% c("Ellipsoid", "Cube", "Box", "Film", "Cylindric - circular", "Cylindric - elliptic", "Fiber", "Sphere", "Default")) {
   #   stop("Invalid Shape! Please choose from Sphere, Ellipsoid, Cube, Box, Cylindric - circular, Fiber, or Cylindric - elliptic.")
@@ -35,34 +35,31 @@ rho_species <- function (SpeciesName, SubCompartName,ScaleName,
     dplyr::left_join(NumConcNuc, by=c("Scale")) |>
     dplyr::left_join(NumConcAcc, by=c("Scale")) |>
     parent$states$clipStates() |>
+    left_join_mayNA(Shape) |>
+    left_join_mayNA(Shortest_side) |>
+    left_join_mayNA(Intermediate_side) |>
+    left_join_mayNA(Longest_side) |>
+    
     dplyr::mutate(
-      RhoS = RhoS, RhoNuc = RhoNuc,RadNuc =RadNuc, Shape = Shape, Shortest_side=Shortest_side,Intermediate_side=Intermediate_side, Longest_side=Longest_side,
+      RhoS = RhoS, RhoNuc = RhoNuc,RadNuc = RadNuc,
     )|>
     dplyr::mutate(
       Shape = dplyr::case_when(
-        is.na(Shape) | is.null(Shape) ~ 'Default',
+        is.na(Shape) | is.null(Shape) ~ 'Sphere',
         TRUE ~ Shape
       )
     ) |>
     dplyr::mutate(
-      RhoS = RhoS, RhoNuc = RhoNuc,RadNuc =RadNuc, Shape = Shape, Shortest_side=Shortest_side,Intermediate_side=Intermediate_side, Longest_side=Longest_side,
-      # Some conditions to set defaults for input values
-      Shape = dplyr::case_when(
-        is.na(Shape) | is.null(Shape) ~ "Sphere",
-        TRUE ~ Shape
-      ),
-      Vol_RadNuc = fVol(rad_particle = RadNuc),
-      Vol_RadCOL = fVol(rad_particle = RadCOL),
-      Vol_RadCP = fVol(rad_particle = RadCP),
-      Vol_shape = fVol(Shape = unique(Shape), Longest_side = Longest_side,Intermediate_side = Intermediate_side,Shortest_side = Shortest_side)
+      Vol_RadNuc = fVol(Shortest_side = RadNuc * 2, Shape = Shape),
+      Vol_RadCOL = fVol(Shortest_side = RadCOL * 2, Shape = Shape),
+      Vol_RadCP = fVol(Shortest_side = RadCP * 2, Shape = Shape),
+      Vol_shape = fVol(Shortest_side = Shortest_side, Shape = Shape, Longest_side = Longest_side,Intermediate_side = Intermediate_side)
     ) |>
     dplyr::ungroup() |>
     dplyr::mutate(
       rho_species = dplyr::case_when(
+        SpeciesName == 'Molecular' ~ RhoCP, # yes, we assume adsorbed to natural particle
         SpeciesName == 'Nanoparticle' ~ RhoS, 
-        (ScaleName %in% c("Tropic", "Moderate", "Arctic") & SubCompartName %in% c("freshwatersediment", "lakesediment", "lake", "river", "agriculturalsoil", "othersoil")) |
-          (ScaleName %in% c("Regional", "Continental") & SubCompartName == "deepocean" & (isFALSE(Regional_and_Continental_deepocean) | is.na(Regional_and_Continental_deepocean) | Regional_and_Continental_deepocean == "FALSE")) ~
-          NA_real_,
         Shape %in% c("Sphere", "Default") & SpeciesName == 'Aggregated' & SubCompart == 'air' ~
           (((NumConcNuc*(RhoNuc*Vol_RadNuc+RhoS*Vol_shape))+(NumConcAcc*(RhoCOL*(Vol_RadCOL)+RhoS*Vol_shape))) /
           (NumConcNuc+NumConcAcc)) / (((NumConcNuc*(Vol_shape+((Vol_RadNuc))))+(NumConcAcc*(Vol_shape+(Vol_RadCOL)))) /

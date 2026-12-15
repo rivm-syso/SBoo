@@ -1,61 +1,33 @@
 #' @title Calculate volume of sphere or other shape
 #' @name fVol
 #' @description Calculate the volume of spherical particle using the radius in m3, shapes based on Gov4Nano 
-#' @param rad_particle Radius of particle [m]
+#' @param Shortest_side Shortest side length as defined by user, formerly radius was used as first argument!
 #' @param Shape Particle shape defined by user, used for nano and plastic [-]
 #' @param Longest_side Longest side length as defined by user [m]
 #' @param Intermediate_side Intermediate side length as defined by user [m]
-#' @param Shortest_side Shortest side length as defined by user
 #' @return fVol [m3]
 #' @export
 
-fVol <- function(rad_particle = NULL, 
-                 Shape = NULL, 
-                 Shortest_side = NULL,
-                 Longest_side = Shortest_side, 
-                 Intermediate_side = Shortest_side 
+fVol <- function(Shortest_side,
+                 Shape = NA,  
+                 Longest_side = NA, 
+                 Intermediate_side = NA
                  ){
 
-  if (is.null(Shortest_side)){
-    # check at least one of rad_particle or Shortest_side
-    if (is.null(rad_particle)) {
-      stop("in fVol; at least either rad_particle, or Shortest_side should have a value")
-    } else Shortest_side <- rad_particle * 2
-  }
-  
-  if(is.null(Shape)){
-    Shape = "Sphere" # for calculating the volume of natural particles
-  }
-
-  volume <- switch(
-    Shape,
-    "Ellipsoid" =
-      (1/6) * pi * Longest_side * Intermediate_side * Shortest_side,
-    
-    "Cube" =
-      Longest_side * Intermediate_side * Shortest_side,
-    
-    "Box" =
-      Longest_side * Intermediate_side * Shortest_side,
-    
-    "Film" =
-      Longest_side * Intermediate_side * Shortest_side,
-    
-    "Cylindric - circular" =
-      pi * (Shortest_side / 2)^2 * Longest_side,
-    
-    "Fiber" =
-      pi * (Shortest_side / 2)^2 * Longest_side,
-    
-    "Cylindric - elliptic" =
-      pi * (Intermediate_side / 2) * (Shortest_side / 2) * Longest_side,
-    
-    #"Sphere" = 
-    # default (Sphere or anything else)
-    (4/3) * pi * (Shortest_side / 2)^3
-  )
-  
-  return(volume)
+  volume <- Shortest_side |>
+    left_join_mayNA(Shape) |>
+    left_join_mayNA(Longest_side) |>
+    left_join_mayNA(Intermediate_side) |>
+    dplyr::mutate(
+      volume = dplyr::case_when(
+        Shape == "Ellipsoid" ~ (1/6) * pi * Longest_side * Intermediate_side * Shortest_side,
+        Shape %in% c("Cube", "Box", "Film") ~ Longest_side * Intermediate_side * Shortest_side,
+        Shape %in% c("Cylindric - circular", "Fiber") ~ pi * (Shortest_side / 2)^2 * Longest_side,
+        Shape == "Cylindric - elliptic" ~ pi * (Intermediate_side / 2) * (Shortest_side / 2) * Longest_side,
+        TRUE ~ (4/3) * pi * (Shortest_side / 2)^3   # default: Sphere
+      )
+    )  
+  return(volume$volume)
 }
 
 # if (is.na(Shape) || is.null(Shape)){
