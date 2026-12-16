@@ -21,6 +21,12 @@ ReactiveDAG <- R6::R6Class(
     },
     
     add_source = function(name, value = NULL) {
+      if (is.character(value) &&
+          length(value) == 1L &&
+          !is.na(value) &&
+          value == "NA") { # from json
+        value <- NA
+      } 
       shiny::withReactiveDomain(self$session, {
         self$sources[[name]] <- shiny::reactiveVal(value)
       })
@@ -63,6 +69,24 @@ ReactiveDAG <- R6::R6Class(
       } else {
         stop("Unknown dependency: ", name, call. = FALSE)
       }
+    },
+    
+    list_all_data = function(nodes_only = F) {
+      if (nodes_only) {
+        vars_in_DAG <- names(self$nodes)
+      } else {
+        vars_in_DAG <- self$knowns
+      }
+      list_of_data <- list()
+      for (v_ar in vars_in_DAG) {
+        v_arvalue <- self$get_value(v_ar)
+        if (any(class(v_arvalue) %in% c("numeric", "data.frame"))) {
+          list_of_data[[v_ar]] <- v_arvalue
+        } else {# indicate other type, no values
+          list_of_data[[v_ar]] <- class(v_ar)
+        }
+      }
+      return(list_of_data)
     }
   ),
   

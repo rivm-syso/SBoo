@@ -14,86 +14,76 @@
 #' @param RadCP coarse particulate mode aerosol particle radius [m]
 #' @param NumConcNuc Number concentration of Nucleation mode aerosol particles [#/m3]
 #' @param NumConcAcc Number concentration of Accumulation mode aerosol particles [#/m3]
-#' @param Regional_and_Continental_deepocean If this variable is TRUE, Regional and Continental deepocean compartments are removed
 #' @return rad_species, Approach to calculate the radius of small heteroagglomerates in air/water [m]
 #' @export
-rad_species <- function(SpeciesName, SubCompartName,ScaleName,
+rad_species <- function(SpeciesName, SubCompartName, ScaleName,
                         RadCOL, RadCP, RadNuc,
-                        RadS, NumConcNuc, NumConcAcc,
+                        #RadS, 
+                        NumConcNuc, NumConcAcc,
                         Shortest_side, Intermediate_side,
-                        Longest_side, Shape, Regional_and_Continental_deepocean,
+                        Longest_side, Shape,
                         parent) {
   
-  # First check and do warnings/stops
-  if (Shape %in% c('Ellipsoid', 'Cube', 'Box', 'Film', 'Cylindric - elliptic') & (is.na(Intermediate_side) ||
-                              is.null(Intermediate_side) ||
-                              is.na(Longest_side) ||
-                              is.null(Longest_side) ||
-                              is.null(Shortest_side) ||
-                              is.null(Shortest_side))) {
-    stop(paste("For", Shape, "shape a side dimension is missing (e.g. Intermediate_side)"))
-  }
-  if (Shape %in% c("Cylindric - circular", "Fiber") & (is.na(Longest_side) ||
-                                                          is.null(Longest_side) ||
-                                                          is.null(Shortest_side) ||
-                                                          is.null(Shortest_side))) {
-    stop(paste("For", Shape, "shape a side dimension is missing (e.g. Longest_side"))
-  }
- 
   out <- ScaleName |>
     tidyr::expand_grid(SubCompartName, SpeciesName) |>
     parent$states$clipStates() |>
     dplyr::left_join(RadCOL, by=c("SubCompart")) |>
     dplyr::left_join(RadCP, by=c("SubCompart")) |>
     dplyr::left_join(NumConcNuc, by=c("Scale")) |>
-    dplyr::left_join(NumConcAcc, by=c("Scale")) |>
-    dplyr::mutate(
-      # Some input constants
-      Shortest_side = Shortest_side,
-      Intermediate_side = Intermediate_side,
-      Longest_side = Longest_side,
-      Shape = Shape,
-      RadNuc = RadNuc,
-      RadS = RadS,
+    dplyr::left_join(NumConcAcc, by=c("Scale")) 
 
-      # Some conditions to set defaults for input values
-      Shape = dplyr::case_when(
-        is.na(Shape) | is.null(Shape) ~ 'Default',
-        TRUE ~ Shape
-      ),
-      RadS = dplyr::case_when(
-        Shape %in% c("Sphere", "Default") & (is.na(RadS) | is.null(RadS)) ~ Shortest_side/2,
-        TRUE ~ RadS
-      ),
-      Vol_RadS = fVol(RadS),
-      Vol_RadNuc = fVol(RadNuc),
-      Vol_RadCOL = fVol(RadCOL),
-      Vol_RadCP = fVol(RadCP),
-      Vol_shape = fVol(Shape = Shape,Longest_side = Longest_side,Intermediate_side = Intermediate_side,Shortest_side = Shortest_side)
-    ) |>
-    
+  #backward compatible
+  if (is.data.frame(Shape)){
+    out <- out |>
+      dplyr::left_join(Shape)
+  } else {
+    if (is.na(Shape)) {
+      Shape = "Sphere"
+    }
+  }
+  
+  # # First check and do warnings/stops
+  # if (Shape %in% c('Ellipsoid', 'Cube', 'Box', 'Film', 'Cylindric - elliptic') & 
+  #     ( is.null(Intermediate_side) ||
+  #       is.null(Longest_side) )) {
+  #   stop(paste("For", Shape, "shape a side dimension is missing (e.g. Intermediate_side)"))
+  # }
+  # 
+  # if (Shape %in% c("Cylindric - circular", "Fiber") & 
+  #     ( is.null(Longest_side) ||
+  #       is.null(Shortest_side)
+  #      )) {
+  #   stop(paste("For", Shape, "shape a side dimension is missing (e.g. Longest_side"))
+  # }
+  # 
+  # |>
+  
+  out <- out |>
+    dplyr::mutate(
+      Vol_shape = fVol(Shape = Shape,Longest_side = Longest_side,Intermediate_side = Intermediate_side,Shortest_side = Shortest_side),
+      Vol_RadNuc = fVol(Shortest_side = RadNuc * 2),
+      Vol_RadCOL = fVol(Shortest_side = RadCOL * 2),
+      Vol_RadCP = fVol(Shortest_side = RadCP * 2)
+    ) |>    
     # Determine rad species
     dplyr::mutate(
       rad_species = dplyr::case_when(
-        # 1st : if any compartment in global or deepocean in regional and continental == NA (any shape)
-        (ScaleName %in% c("Tropic", "Moderate", "Arctic") & SubCompartName %in% c("freshwatersediment", "lakesediment", "lake", "river", "agriculturalsoil", "othersoil")) |
-          (ScaleName %in% c("Regional", "Continental") & SubCompartName == "deepocean" & (isFALSE(Regional_and_Continental_deepocean) | is.na(Regional_and_Continental_deepocean) | Regional_and_Continental_deepocean == "FALSE")) ~
-          NA,
+        SpeciesName == "Molecular" ~ RadCP * 2, # we assume absorption to the natural, round particle 
 
         # 2nd : if its a Sphere or Default and Nanoparticle return RadS
-        Shape %in% c("Sphere", "Default") & SpeciesName == 'Nanoparticle' ~ RadS,
+        Shape %in% c("Sphere", "Default") & SpeciesName == 'Nanoparticle' ~ Shortest_side/2,
 
         # 3rd : if its a Sphere or Default and aggregate and air return calculated rad particle
         Shape %in% c("Sphere", "Default") & SpeciesName == 'Aggregated' & SubCompart == 'air' ~
-          (((NumConcNuc * (Vol_RadS + Vol_RadNuc)) + (NumConcAcc * (Vol_RadS + Vol_RadCOL))) / (NumConcNuc + NumConcAcc) / ((4 / 3) * pi))^(1 / 3),
+          (((NumConcNuc * (Vol_shape + Vol_RadNuc)) + (NumConcAcc * (Vol_shape + Vol_RadCOL))) / (NumConcNuc + NumConcAcc) / ((4 / 3) * pi))^(1 / 3),
 
         # 4th : if its a Sphere or Default and aggregate and NOT air return calculated rad particle
         Shape %in% c("Sphere", "Default") & SpeciesName == 'Aggregated' & SubCompart != 'air' ~
-          ((Vol_RadS + Vol_RadCOL) / ((4 / 3) * pi))^(1 / 3),
+          ((Vol_shape + Vol_RadCOL) / ((4 / 3) * pi))^(1 / 3),
 
         # 5th : if its a Sphere or Default and attached and ANY subcompart return calculated rad particle
         Shape %in% c("Sphere", "Default") & SpeciesName == 'Attached' ~
-          ((Vol_RadS + Vol_RadCP) / ((4 / 3) * pi))^(1 / 3),
+          ((Vol_shape + Vol_RadCP) / ((4 / 3) * pi))^(1 / 3),
         
         # 6th : if sphere but anything else
         Shape %in% c("Sphere", "Default") & !SpeciesName  %in% c("Attached", "Aggregated", "Nanoparticle") ~
@@ -167,7 +157,7 @@ rad_species <- function(SpeciesName, SubCompartName,ScaleName,
         Shape %in% c("Cylindric - circular", "Fiber") & SpeciesName == 'Attached' ~ 
           ((Vol_shape + Vol_RadCP)/ (Longest_side / 2 * Intermediate_side / 2 * pi)),
         
-        TRUE ~ NA
+        .default = NA
     )
     ) |>
     dplyr::filter(!is.na(rad_species)) |>

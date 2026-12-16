@@ -4,7 +4,6 @@
 #' based on Kulmala et al. (2003) https://doi.org/10.1034/j.1600-0889.2001.530411.x
 #' @param to.alpha Attachment Efficiency of ENPs with other particulates, constants [-]
 #' @param NumConc_Otherparticle Mass concentration of other particulates [kg.m-3]
-#' @param RadS Radius of nanoparticle [m]
 #' @param RhoS Density of nanoparticle [kg.m-3]
 #' @param RadNuc radius of nucleation mode particle [m]
 #' @param RadCOL radius of accumulation mode aerosol particle [m]

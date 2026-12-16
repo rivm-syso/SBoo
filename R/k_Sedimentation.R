@@ -15,9 +15,9 @@
 #' @return k_Sedimentation, the rate constant for sedimentation as first order process
 #' @export
 k_Sedimentation <- function(FRinw, SettlingVelocity, DynViscWaterStandard, rhoMatrix, Matrix,
-                            VertDistance, RhoCP, RadCP, RadS,
+                            VertDistance, RhoCP, RadCP, #RadS,
                             SpeciesName, Test, parent){
-  
+
   # Names of dataframe
   out <- parent$FromDataAndTo("k_Sedimentation")
   names <- dplyr::all_of(names(out))

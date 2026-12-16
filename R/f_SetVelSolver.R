@@ -25,10 +25,10 @@ f_SetVelSolver <- function(d_eq, Psi, DynViscFluidStandard, rhoParticle, rhoFlui
   # basischecks
   stopifnot(
     length(Psi) == n,
-    length(DynViscFluidStandard) == n,
+    length(DynViscFluidStandard) == n | length(DynViscFluidStandard) == 1,
     length(rhoParticle) == n,
     length(rhoFluid) == n,
-    length(DragMethod) == n,
+    length(DragMethod) == n | length(DragMethod) ==1 ,
     length(CSF) == n,
     length(Matrix) == n,
     length(rad_species) == n,

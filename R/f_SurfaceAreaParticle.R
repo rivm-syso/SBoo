@@ -9,49 +9,48 @@
 #' @return f_SurfaceAreaParticle [m2]
 #' @export
 
-f_SurfaceAreaParticle <- function(Shape = NULL, 
-                                  Longest_side = NULL, 
-                                  Intermediate_side = NULL, 
-                                  Shortest_side = NULL, 
-                                  rad_particle) {
-  if (is.na(Shape) || is.null(Shape)){
-    Shape <- "Default"
-  }
-  # Check if Shortest side is NA or NULL and assign default values if so
-  if (is.na(Shortest_side) || is.null(Shortest_side) ) {
-    Shortest_side <- rad_particle * 2
-  }
-  # Check if any of Intermediate or Longest sides is NA or NULL and assign default values if so
-  if (is.na(Intermediate_side) || is.null(Intermediate_side) ||is.na(Longest_side) || is.null(Longest_side)) {
-    Intermediate_side <- rad_particle * 2 #maybe 0.75 or build in shape functions
-    Longest_side <- rad_particle * 2
+f_SurfaceAreaParticle <- function(rad_particle,
+                                  Shape = "Sphere", 
+                                  Longest_side = Shortest_side, 
+                                  Intermediate_side = Shortest_side, 
+                                  Shortest_side = NULL
+                                  ) {
+  
+  if (is.null(Shortest_side)){
+    #check at least one of rad_particle or Shortest_side
+    if (is.null(rad_particle)) {
+      stop("in f_SurfaceAreaParticle; at least either rad_particle, or Shortest_side should have a value")
+    } else Shortest_side <- rad_particle / 2
   }
   
-  if (Shape == "Sphere" | Shape == "Default") {
-    radius <- Shortest_side / 2
-    surface_area <- 4 * pi * radius^2
-    return(surface_area)
-  } else if (Shape == "Ellipsoid") {
-    a <- Longest_side
-    b <- Intermediate_side
-    c <- Shortest_side
-    z <- 1.6075
-    surface_area <- 4 * pi * ((((a / 2)^z * (b / 2)^z) + ((a / 2)^z * (c / 2)^z) + ((b / 2)^z * (c / 2)^z)) / 3)^(1/z)
-    return(surface_area)
-  } else if (Shape == "Cube" | Shape == "Box" | Shape == "Film") {
-    surface_area <- 2 * (Longest_side * Intermediate_side + Intermediate_side * Shortest_side + Shortest_side * Longest_side)
-    return(surface_area)
-  } else if (Shape == "Cylindric - circular" | Shape == "Fiber") {
-    radius <- Shortest_side  / 2
-    height <- Longest_side
-    surface_area <- (2 * radius^2 + Longest_side * Shortest_side) * pi
-    return(surface_area)
-  } else if (Shape == "Cylindric - elliptic") {
-    a <- Shortest_side / 2
-    b <- Intermediate_side / 2
-    surface_area <- (pi() * (3 * (a + b) - sqrt((3 * a + b) * (a + 3 * b))) * Shortest_side) + 2 * (pi * (a * b))
-    return(surface_area)
-  } else {
-    return("Invalid Shape! Please choose from Sphere, Ellipsoid, Cube, Box, Film, Fiber, Cylindric - circular, or Cylindric - elliptic.")
-  }
+  SurfaceArea <- dplyr::case_when(
+     
+      Shape == "Ellipsoid" ~
+        4 * pi * (
+          (
+            ((Longest_side      / 2)^1.6075 * (Intermediate_side / 2)^1.6075) +
+              ((Longest_side      / 2)^1.6075 * (Shortest_side     / 2)^1.6075) +
+              ((Intermediate_side / 2)^1.6075 * (Shortest_side     / 2)^1.6075)
+          ) / 3
+        )^(1 / 1.6075),
+      
+      Shape %in% c("Cube", "Box", "Film") ~
+        2 * (Longest_side * Intermediate_side +
+               Intermediate_side * Shortest_side +
+               Shortest_side * Longest_side),
+      
+      Shape %in% c("Cylindric - circular", "Fiber") ~
+        (2 * (Shortest_side / 2)^2 + Longest_side * Shortest_side) * pi,
+      
+      Shape == "Cylindric - elliptic" ~ {
+        a <- Shortest_side     / 2
+        b <- Intermediate_side / 2
+        pi * (3 * (a + b) - sqrt((3 * a + b) * (a + 3 * b))) * Shortest_side +
+          2 * (pi * a * b)
+      },
+      
+      .default = 4 * pi * (Shortest_side / 2)^2 # Sphere
+    )
+
+  return(SurfaceArea)
 }

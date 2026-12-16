@@ -17,19 +17,29 @@
 #' @param Regional_and_Continental_deepocean If this variable is TRUE, Regional and Continental deepocean compartments are removed
 #' @return Settling velocity [m.s-1]
 #' @export
-SettlingVelocity <- function(rad_species, rho_species, rhoMatrix, 
+SettlingVelocity <- function(rad_species,
+                             Shape = "Sphere", #case Null
+                             Longest_side,
+                             Intermediate_side, 
+                             Shortest_side, 
+                             rho_species, rhoMatrix, 
                              DynViscWaterStandard,
                              DynViscAirStandard,
                              Matrix,SubCompartName, ScaleName,
-                             Shape,Longest_side,
-                             Intermediate_side, Shortest_side, DragMethod,
-                             MinSettVel, Regional_and_Continental_deepocean, VelInput,
+                             DragMethod,
+                             MinSettVel, 
+                             VelInput,
                              parent, SpeciesName) {
+
+  out <- rad_species |>
+    left_join_mayNA(Shape) |>
+    left_join_mayNA(Longest_side) |>
+    left_join_mayNA(Intermediate_side) |>
+    left_join_mayNA(Shortest_side) |>
+    # for molecular..
+    dplyr::mutate(Shortest_side = dplyr::if_else(is.na(Shortest_side),
+                                   2 * rad_species, Shortest_side))
   
-  
-  if (is.na(Shape) || is.null(Shape)){
-    Shape <- "Default"
-  }
   GN <- constants::syms$gn
   if (is.na(MinSettVel) || is.null(MinSettVel)) {
     MinSettVel <- 0
@@ -38,89 +48,75 @@ SettlingVelocity <- function(rad_species, rho_species, rhoMatrix,
     VelInput = NA
   }
  
-  if (is.na(Intermediate_side) || is.null(Intermediate_side) ||is.na(Longest_side) || is.null(Longest_side)) {
-    if (nrow(rad_species)==0) {
-      Intermediate_side <- NA
-      Longest_side <- NA
-    } else {
-      Intermediate_side <- rad_species * 2 #maybe 0.75 or build in shape functions
-      Longest_side <- rad_species * 2
-      warning("Need for Intermediate_side or Longest_side, but not provided, setting to 2*rad_species")
-    }
-  }
-  
-  out <- ScaleName |>
-    tidyr::expand_grid(SubCompartName, SpeciesName) |>
-    parent$states$clipStates() |>
+  out <- out |>
     dplyr::left_join(Matrix, by="SubCompart") |>
-    dplyr::left_join(rad_species, by=c("Scale", "SubCompart", "Species")) |>
     dplyr::left_join(rho_species, by=c("Scale", "SubCompart", "Species")) |>
     dplyr::left_join(rhoMatrix, by=c("Matrix")) |>
+    dplyr::filter(Matrix %in% c("air", "water")) |>
     dplyr::mutate(
-      # Functions: take rad_species as vector and Shape and all sides as single value, function return vector
-      Cunningham = f_Cunningham(rad_species),
-      Species_Volume = fVol(rad_particle = rad_species,Shape = Shape, Longest_side = Longest_side,Intermediate_side = Intermediate_side),
-      surfaceareaparticle = f_SurfaceAreaParticle(Shape=Shape, Intermediate_side=Intermediate_side, Longest_side=Longest_side, rad_particle=rad_species),
-      perimeterparticle = f_PerimeterParticle(Shape=Shape, Intermediate_side=Intermediate_side,Longest_side=Longest_side, rad_particle=rad_species),
-      d_eq = (6/ pi * Species_Volume)^(1/3),
-      perimetercircle = f_PerimeterParticle(Shape="Sphere", rad_particle=d_eq/2),
-      surfaceareaperfectsphere = f_SurfaceAreaParticle(Shape="Sphere", rad_particle=d_eq/2),
-
-      # Values based on function results
-      circularity = perimeterparticle/perimetercircle,
-      sphericity = surfaceareaperfectsphere/surfaceareaparticle,
-      Psi = sphericity/circularity, # Shape factor Dioguardi
-      CSF = rad_species/(sqrt(Longest_side*Intermediate_side)), #Corey Shape Factor
-      #Parameters for Bagheri et al. 2016
-      alpha = 0.45+10/exp(2.5*log10(rho_species/rhoMatrix)+30),
-      beta = 1-37/exp(3*log10(rho_species/rhoMatrix)+100),
-      f = Shortest_side/Intermediate_side,
-      e =  Intermediate_side/Longest_side,
-      FN = f^2*e*(d_eq^3/(Longest_side*Intermediate_side*Shortest_side)),
-      FS = f*e^1.3*(d_eq^3/(Longest_side*Intermediate_side*Shortest_side)),
-      kS = 1/2*(FS^(1/3)+FS^(-1/3)),
-      kN = 10^(alpha*(-log10(FN))^beta),
-      sv_water =2*(rad_species^2*(rho_species-rhoMatrix)*GN) / (9*DynViscWaterStandard),
-      sv_air =2*(rad_species^2*(rho_species-rhoMatrix)*GN*Cunningham) / (9*DynViscAirStandard),
-
-      # Some Constants, be aware some of these are converted to a vector after being used in functions above
-      DynViscWaterStandard = DynViscWaterStandard, DynViscAirStandard = DynViscAirStandard,Shortest_side=Shortest_side,Intermediate_side=Intermediate_side, Longest_side=Longest_side, Shape=Shape,
-      VelInput =VelInput, MinSettVel=MinSettVel, DragMethod=DragMethod,
-    ) |>
-    dplyr::mutate(
-      SettlingVelocity = dplyr::case_when(
-        is.na(rho_species) | is.na(rhoMatrix) ~ NA,
-        ScaleName %in% c("Tropic", "Moderate", "Arctic") & SubCompartName %in% c("lake","river") ~ NA,
-        ScaleName %in% c("Regional", "Continental") & SubCompartName == 'deepocean' ~ NA,
-        !is.null(VelInput) & !is.na(VelInput) & !is.nan(VelInput) & VelInput != 0 ~ VelInput,
-        Matrix %in% c("soil", "sediment") | SubCompartName =='cloudwater' ~ NA,
-        DragMethod == 'Original' & Matrix =='water' ~ sv_water,
-        DragMethod == 'Original' & Matrix =='air' ~ sv_air,
-        DragMethod != 'Original' & Matrix =='water' ~ f_SetVelSolver(d_eq=d_eq, Psi=Psi,
-                                                                   DynViscFluidStandard=DynViscWaterStandard,
-                                                                   rhoParticle=rho_species,
-                                                                   rhoFluid=rhoMatrix, DragMethod=DragMethod,
-                                                                   CSF=CSF, Matrix=Matrix, rad_species=rad_species,
-                                                                   kS=kS, kN=kN),
-        DragMethod != 'Original' & Matrix =='air' ~ f_SetVelSolver(d_eq=d_eq, Psi=Psi,
-                                                                     DynViscFluidStandard=DynViscAirStandard,
-                                                                     rhoParticle=rho_species,
-                                                                     rhoFluid=rhoMatrix, DragMethod=DragMethod,
-                                                                     CSF=CSF, Matrix=Matrix, rad_species=rad_species,
-                                                                     kS=kS, kN=kN),
-        TRUE ~ NA
-      ),
-      SettlingVelocity = dplyr::case_when(
-        SettlingVelocity <= MinSettVel ~ MinSettVel,
-        TRUE ~ SettlingVelocity
-      )
-    ) |>
+      SettlingVelocity = dplyr::if_else(rho_species <= rhoMatrix,
+                                        MinSettVel, NA))
+    if (anyNA(out$SettlingVelocity)) {
+      # ponder on
+      out2 <- out |>
+        dplyr::filter(is.na(SettlingVelocity)) |>
+        dplyr::mutate(
+          # Functions: take rad_species as vector and Shape and all sides as single value, function return vector
+          Cunningham = f_Cunningham(rad_species),
+          Species_Volume = fVol(Shortest_side = Shortest_side, Shape = Shape, Longest_side = Longest_side,Intermediate_side = Intermediate_side),
+          surfaceareaparticle = f_SurfaceAreaParticle(Shape=Shape, Intermediate_side=Intermediate_side, Longest_side=Longest_side, rad_particle=rad_species),
+          perimeterparticle = f_PerimeterParticle(Shape=Shape, Intermediate_side=Intermediate_side,Longest_side=Longest_side, rad_particle=rad_species),
+          d_eq = (6/ pi * Species_Volume)^(1/3),
+          perimetercircle = f_PerimeterParticle(Shape="Sphere", rad_particle=d_eq/2),
+          surfaceareaperfectsphere = f_SurfaceAreaParticle(Shape="Sphere", rad_particle=d_eq/2),
+          
+          # Values based on function results
+          circularity = perimeterparticle/perimetercircle,
+          sphericity = surfaceareaperfectsphere/surfaceareaparticle,
+          Psi = sphericity/circularity, # Shape factor Dioguardi
+          CSF = rad_species/(sqrt(Longest_side*Intermediate_side)), #Corey Shape Factor
+          #Parameters for Bagheri et al. 2016
+          alpha = 0.45+10/exp(2.5*log10(rho_species/rhoMatrix)+30),
+          beta = 1-37/exp(3*log10(rho_species/rhoMatrix)+100),
+          f = Shortest_side/Intermediate_side,
+          e =  Intermediate_side/Longest_side,
+          FN = f^2*e*(d_eq^3/(Longest_side*Intermediate_side*Shortest_side)),
+          FS = f*e^1.3*(d_eq^3/(Longest_side*Intermediate_side*Shortest_side)),
+          kS = 1/2*(FS^(1/3)+FS^(-1/3)),
+          kN = 10^(alpha*(-log10(FN))^beta),
+          sv_water =2*(rad_species^2*(rho_species-rhoMatrix)*GN) / (9*DynViscWaterStandard),
+          sv_air =2*(rad_species^2*(rho_species-rhoMatrix)*GN*Cunningham) / (9*DynViscAirStandard)
+        ) |>
+        dplyr::mutate(
+          SettlingVelocity = dplyr::case_when(
+            is.na(rho_species) | is.na(rhoMatrix) ~ NA,
+            !is.na(VelInput) & !is.nan(VelInput) & VelInput != 0 ~ VelInput,
+            SubCompart =='cloudwater' ~ NA,
+            DragMethod == 'Original' & Matrix =='water' ~ sv_water,
+            DragMethod == 'Original' & Matrix =='air' ~ sv_air,
+            DragMethod != 'Original' & Matrix =='water' ~ f_SetVelSolver(d_eq=d_eq, Psi=Psi,
+                                                                         DynViscFluidStandard=DynViscWaterStandard,
+                                                                         rhoParticle=rho_species,
+                                                                         rhoFluid=rhoMatrix, DragMethod=DragMethod,
+                                                                         CSF=CSF, Matrix=Matrix, rad_species=rad_species,
+                                                                         kS=kS, kN=kN),
+            DragMethod != 'Original' & Matrix =='air' ~ f_SetVelSolver(d_eq=d_eq, Psi=Psi,
+                                                                       DynViscFluidStandard=DynViscAirStandard,
+                                                                       rhoParticle=rho_species,
+                                                                       rhoFluid=rhoMatrix, DragMethod=DragMethod,
+                                                                       CSF=CSF, Matrix=Matrix, rad_species=rad_species,
+                                                                       kS=kS, kN=kN),
+            TRUE ~ NA
+          )
+        )
+      out <- 
+        dplyr::bind_rows(out |> dplyr::filter(!is.na(SettlingVelocity)), 
+                         out2[!is.na(SettlingVelocity), colnames(out)])
+    }
+  out |>
     dplyr::arrange(Scale, SubCompart, Species) |>
-    dplyr::select(Scale, SubCompart, Species, SettlingVelocity) |>
-    dplyr::filter(!is.na(SettlingVelocity))
+    dplyr::select(Scale, SubCompart, Species, SettlingVelocity)
   
-  return(data.frame(out))
-
   # 
   # # 
   # if (anyNA(c(rho_species,rhoMatrix))){

@@ -18,8 +18,13 @@
 k_Degradation <- function(FRingas, KdegDorC, C.OHrad.n, C.OHrad, 
                           Tempfactor,
                           FRinw, BACTtest,BACTcomp,
-                          Matrix, SpeciesName, Test, kdis = data.frame(), parent) {
+                          Matrix, SpeciesName, Test, kdis, parent) {
 
+  # historic, create clear error
+  if (as.character(Test) == "TRUE" && any(is.null(kdis))) {
+    stop("Test is TRUE and kdis is missing")
+  }
+  
   out <- parent$FromDataAndTo("k_Degradation") 
   # Names of dataframe
   outnames <- dplyr::all_of(names(out))
@@ -32,10 +37,6 @@ k_Degradation <- function(FRingas, KdegDorC, C.OHrad.n, C.OHrad,
   out <- purrr::reduce(dfs, ~ dplyr::left_join(.x, .y)) |>
     parent$states$clipStates()
   
-  if (inherits(kdis, "data.frame") && nrow(kdis) > 0) {
-    out <- dplyr::left_join(out, kdis)
-  }
-  
   # Output
   out <- out |>
     dplyr::mutate(
@@ -46,15 +47,8 @@ k_Degradation <- function(FRingas, KdegDorC, C.OHrad.n, C.OHrad,
         SpeciesName == 'Molecular' & Matrix == 'sediment' ~ Tempfactor*KdegDorC,
         SpeciesName == 'Molecular' & Matrix == 'water' ~ Tempfactor*KdegDorC*(BACTcomp/BACTtest)*FRinw,
         
-        SpeciesName != 'Molecular' & Matrix == 'air' & as.character(Test) == "TRUE" ~ Tempfactor*KdegDorC + kdis,
-        SpeciesName != 'Molecular' & Matrix == 'soil' & as.character(Test) == "TRUE"  ~ Tempfactor*KdegDorC + kdis,
-        SpeciesName != 'Molecular' & Matrix == 'sediment' & as.character(Test) == "TRUE"  ~ Tempfactor*KdegDorC + kdis,
-        SpeciesName != 'Molecular' & Matrix == 'water' & as.character(Test) == "TRUE"  ~ Tempfactor*KdegDorC + kdis,
+        SpeciesName != 'Molecular' ~ Tempfactor*KdegDorC,
         
-        SpeciesName != 'Molecular' & Matrix == 'air' ~ Tempfactor*KdegDorC,
-        SpeciesName != 'Molecular' & Matrix == 'soil' ~ Tempfactor*KdegDorC,
-        SpeciesName != 'Molecular' & Matrix == 'sediment' ~ Tempfactor*KdegDorC,
-        SpeciesName != 'Molecular' & Matrix == 'water' ~ Tempfactor*KdegDorC,
         TRUE ~ NA_real_
       )
     ) |>

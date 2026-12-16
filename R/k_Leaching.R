@@ -21,12 +21,20 @@ k_Leaching <- function(FRACinf,FRACrun, RAINrate, VertDistance, SpeciesName,
   # Build 
   args <- c("out", "SpeciesName", "FRACinf", "RAINrate", "VertDistance", "Kscompw")
   dfs <- mget(args, envir = environment())
-  out <- purrr::reduce(dfs, ~ dplyr::left_join(.x, .y))
+  
+  out <- out |>
+    dplyr::left_join(SpeciesName, by = c("Species" = "Species")) |>
+    dplyr::left_join(FRACinf, by = c("Scale" = "Scale")) |>
+    dplyr::left_join(RAINrate, by = c("Scale" = "Scale")) |>
+    dplyr::left_join(Kscompw, by = c("from.SubCompart" = "SubCompart",
+                                     "Scale" = "Scale")) |>
+    dplyr::left_join(VertDistance, by = c("from.SubCompart" = "SubCompart", 
+                                          "Scale" = "Scale"))
   
   # Output
   out <- out |>
     
-    dplyr::mutate( 
+    dplyr::mutate(
       
       penetration_depth_s = dplyr::if_else(SpeciesName == "Molecular", 0.1, penetration_depth_s),
       CORRleach = f_CORRsoil(VertDistance, relevant_depth_s=0.5, penetration_depth_s),

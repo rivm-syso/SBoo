@@ -24,12 +24,14 @@ KdegDorC <- function(species, Compartment,
                      DegApproach, kdeg, C.OHrad.n, k0.OHrad, Ea.OHrad, T25, 
                      Q.10, KswDorC, Biodeg, CorgStandard, rhoMatrix,
                      Matrix, Shortest_side, Intermediate_side, Longest_side,
-                     Kssdr, Shape, CorFacSSA, RadS, degx, degtau, degy, 
+                     Kssdr, Shape, CorFacSSA, 
+                     #RadS, 
+                     degx, degtau, degy, 
                      degtheta, degz, degeta, UVintensity, MICROBconc, Degrading_enzyme) {
-  out <- 
+
    # Molecular ? 
    if ("Unbound" %in% species) {
-     UVintensity |>
+      out <- UVintensity |>
       dplyr::left_join(Matrix) |>
       dplyr::left_join(rhoMatrix, by=c("Matrix")) |>
       dplyr::left_join(Compartment) |>
@@ -45,7 +47,10 @@ KdegDorC <- function(species, Compartment,
           tmpBiodeg < 10000 ~ half_lifes * 100,
           tmpBiodeg > 100000 ~ half_lifes * 1000,
           tmpBiodeg < 100000 ~ NA,
-          TRUE ~ NA),
+          TRUE ~ NA))
+     
+     out <- out |>
+       dplyr::mutate(
         KdegDorC = dplyr::case_when(
           # Soils
           Matrix == 'sediment' & is.na(kdeg) ~ 0.1*Q.10^(13/10)*log(2)/half_lifes_corrected_biodegtest/(3600*24),
@@ -70,14 +75,14 @@ KdegDorC <- function(species, Compartment,
        
        #Set default shortest, intermediate and longest side, in case it is not defined
        if (is.na(Shortest_side) || is.null(Shortest_side) ) {
-         Shortest_side <- RadS * 2
+         stop("in KdegDorC; Shortest_side should have a value")
        }
        if ( is.na(Intermediate_side) || is.null(Intermediate_side) ) {
-         Intermediate_side <- RadS * 2
+         Intermediate_side <- Shortest_side
        }
        
        if ( is.na(Longest_side) || is.null(Longest_side) ) {
-         Longest_side <- RadS * 2
+         Longest_side <- Shortest_side
        }
        if (!DegApproach %in% c("Default","Kssdr","PlasticFADE")){
          warning("v_KdegDorC: DegApproach not set to valid option, using Default.")
@@ -109,25 +114,85 @@ KdegDorC <- function(species, Compartment,
              DegApproach == 'PlasticFADE' & is.na(Degrading_enzyme) ~ "FALSE",
              TRUE ~ Degrading_enzyme),
            properMatrix = Matrix %in% c("air", "soil", "sediment", "water")
-         ) 
+         )
        
-       Collect_Particulate |>
-         dplyr::mutate(
-           KdegDorC = dplyr::case_when(
-             DegApproach %in% c("Kssdr", "PlasticFADE", "Default") & 
-               (!is.na(Degrading_enzyme) & (Degrading_enzyme == "FALSE" | Degrading_enzyme == FALSE) & (!is.na(UVintensity) & UVintensity == 0)) ~
-               0,
-             DegApproach == "PlasticFADE" ~ degx * SAV^degtau * (degy * UVintensity^degtheta + degz * MICROBconc^degeta) / (24*60*60),
-             DegApproach == "Kssdr" ~ ShapeFac * Kssdr * CorFacSSA / (Shortest_side / 2),
-             DegApproach == "Default" & properMatrix ~ kdeg,
-             # ? DegApproach == "Default" & !Matrix %in% c("air", "soil", "sediment", "water") ~ NA,
-             TRUE ~ NA
-           )
-         ) |> 
+       out <- switch(
+         DegApproach,
+         
+         "PlasticFADE" = {
+           Collect_Particulate |>
+             dplyr::mutate(
+               KdegDorC = dplyr::case_when(
+                 (is.na(Degrading_enzyme) | Degrading_enzyme %in% c("FALSE", FALSE)) &
+                   (is.na(UVintensity)      | UVintensity == 0) ~ 0,
+                 
+                 TRUE ~ degx * SAV^degtau *
+                   (degy * UVintensity^degtheta + degz * MICROBconc^degeta) / (24 * 60 * 60)
+               )
+             )
+         },
+         
+         "Kssdr" = {
+           Collect_Particulate |>
+             dplyr::mutate(
+               KdegDorC = dplyr::case_when(
+                 (is.na(Degrading_enzyme) | Degrading_enzyme %in% c("FALSE", FALSE)) &
+                   (is.na(UVintensity)      | UVintensity == 0) ~ 0,
+                 
+                 TRUE ~ ShapeFac * Kssdr * CorFacSSA / (Shortest_side / 2)
+               )
+             )
+         },
+         
+         "Default" = {
+           Collect_Particulate |>
+             dplyr::mutate(
+               KdegDorC = dplyr::case_when(
+                 (is.na(Degrading_enzyme) | Degrading_enzyme %in% c("FALSE", FALSE)) &
+                   (is.na(UVintensity)      | UVintensity == 0) ~ 0,
+                 
+                 properMatrix == TRUE ~ kdeg,
+                 
+                 TRUE ~ NA_real_
+               )
+             )
+         },
+         
+         {
+           Collect_Particulate |>
+             dplyr::mutate(KdegDorC = NA_real_)
+         }
+       )
+       
+       out <- out |>
          dplyr::filter(!is.na(KdegDorC)) |>
-         dplyr::select(Scale,SubCompart,KdegDorC) |>
-         # for all Species except Unbound
+         dplyr::select(Scale, SubCompart, KdegDorC) |>
          tidyr::crossing(Species = species[species != "Unbound"])
+       # 
+       # 
+       # out <- Collect_Particulate |>
+       #   dplyr::mutate(
+       #     KdegDorC = dplyr::case_when(
+       #       DegApproach %in% c("Kssdr", "PlasticFADE", "Default") &
+       #         (is.na(Degrading_enzyme) | Degrading_enzyme %in% c("FALSE", FALSE)) &
+       #         (is.na(UVintensity)      | UVintensity == 0) ~ 0,
+       #       
+       #       DegApproach == "PlasticFADE" ~
+       #         degx * SAV^degtau *
+       #         (degy * UVintensity^degtheta + degz * MICROBconc^degeta) / (24 * 60 * 60),
+       #       
+       #       DegApproach == "Kssdr" ~
+       #         ShapeFac * Kssdr * CorFacSSA / (Shortest_side / 2),
+       #       
+       #       DegApproach == "Default" & properMatrix == TRUE ~ kdeg,
+       #       
+       #       TRUE ~ NA_real_
+       #     )
+       #   ) |> 
+       #   dplyr::filter(!is.na(KdegDorC)) |>
+       #   dplyr::select(Scale,SubCompart,KdegDorC) |>
+       #   # for all Species except Unbound
+       #   tidyr::crossing(Species = species[species != "Unbound"])
      }
 
   }
