@@ -29,6 +29,7 @@ KdegDorC <- function(species, Compartment,
                      degx, degtau, degy, 
                      degtheta, degz, degeta, UVintensity, MICROBconc, Degrading_enzyme) {
 
+
    # Molecular ? 
    if ("Unbound" %in% species) {
       out <- UVintensity |>
@@ -148,11 +149,7 @@ KdegDorC <- function(species, Compartment,
            Collect_Particulate |>
              dplyr::mutate(
                KdegDorC = dplyr::case_when(
-                 (is.na(Degrading_enzyme) | Degrading_enzyme %in% c("FALSE", FALSE)) &
-                   (is.na(UVintensity)      | UVintensity == 0) ~ 0,
-                 
                  properMatrix == TRUE ~ kdeg,
-                 
                  TRUE ~ NA_real_
                )
              )
