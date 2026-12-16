@@ -36,7 +36,7 @@ k_Runoff <- function(RunoffFlow,VertDistance, FracROWatComp,
   # and back
   out <- dplyr::rename(out, from.SubCompart = SubCompart) |>
 
-    dplyr::left_join(FracROWatComp, by = c("to.SubCompart" = "SubCompart", "Species", "Scale"))
+    dplyr::left_join(FracROWatComp, by = c("to.SubCompart" = "SubCompart", "Scale"))
 
   # Output
   out <- out |>

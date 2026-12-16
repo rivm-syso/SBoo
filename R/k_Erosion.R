@@ -22,7 +22,7 @@ k_Erosion <- function(relevant_depth_s,penetration_depth_s, EROSIONsoil, VertDis
   # Output
   out <- parent$FromDataAndTo("k_Erosion") |>
     # To, skips a lot first 
-    dplyr::left_join(FracROWatComp, by=c("to.SubCompart" = "SubCompart", "Scale", "Species")) |>
+    dplyr::left_join(FracROWatComp, by=c("to.SubCompart" = "SubCompart", "Scale")) |>
     dplyr::filter(!is.na(FracROWatComp)) |>
     # # Not occuring: should be handled by states; use ScaleIsGlobal is needed
     # dplyr::filter(!(Scale %in% c("Regional", "Continental") & to.SubCompart == "sea")) |>

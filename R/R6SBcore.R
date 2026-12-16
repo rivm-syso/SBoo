@@ -53,9 +53,10 @@ SBcore <- R6::R6Class("SBcore",
       if (is.list(self$SuBmode)) {
         # set substance properties from list/json, all but SBmode
         SubstanceList <- self$SuBmode$Substance[!(names(self$SuBmode$Substance) == "SBmode")]
+        browser()
         private$Block2DAG(SubstanceList)
-        NonSubstanceList <- self$SuBmode[!(names(self$SuBmode) == "Substance")]
-        private$Block2DAG(SubstanceList)
+        NonSubstanceList <- self$SuBmode[names(self$SuBmode) != "Substance"]
+        private$Block2DAG(NonSubstanceList)
       }
 
       # used as "setting" in ReactiveDAG
@@ -459,12 +460,19 @@ SBcore <- R6::R6Class("SBcore",
       # Calculate (fetch) flows, assign to Advection process and add to kaas
       fromVolume <- self$fetchData("Volume")
       
+      species_vec <- private$States$asDataFrame |>
+        dplyr::pull(Species) |> unique()
+      species_vecs <- data.frame(
+        to.Species = species_vec,
+        from.Species = species_vec
+      )
       asProcess_list <- lapply(private$flows, function(fl) {
         flow_calculated <- self$fetchData(fl)
-        k2_Advection(flow_calculated, fromVolume) |>
-          dplyr::select(-flow) |>
-          dplyr::mutate(process = "k_Advection")
+        k2_Advection(flow_calculated, fromVolume, fl) |>
+          dplyr::cross_join(species_vecs)
       })
+      
+      
       # Calculate (fetch) all other processes
       ProcessKaas <- lapply(private$processes, function(procs) {
         self$fetchData(procs)
@@ -888,12 +896,7 @@ SBcore <- R6::R6Class("SBcore",
       if (missing(value)){
         private$Substance
       } else {
-        # update Substance and other data from 
-        # substance block in private$suBmode to ReactiveDAG
-        theList <- private$suBmode[[value]]
-        browser() # are there multiple substances??
-        private$set_sources(theList)
-        private$Substance <- value
+        stop("use set_substance(json or list) to alter substance and its properties")
       }
     },
     RawTables = function(value){

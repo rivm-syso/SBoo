@@ -24,16 +24,14 @@ x_Advection_Air <- function(AirFlow, parent){
     dplyr::left_join(AirFlow, by = c("to.Scale" = "Scale")) |>
     dplyr::rename(reverseFlow = AirFlow) |>
     # the order determines priority
-    dplyr::mutate(AirFlow = NA) 
+    dplyr::mutate(flow = NA) 
   
     # finally
   out |> 
-    dplyr::mutate(AirFlow = dplyr::case_when(
+    dplyr::mutate(flow = dplyr::case_when(
       row_no > row_no_rev ~ reverseFlow,
       .default = origFlow,
     )) |>
       # remove columns
-    dplyr::select(from.Scale, to.Scale, SubCompart = SubCompart.x, AirFlow) |>
-    #expand to all species
-    tidyr::expand_grid(parent$states$unique_for("Species"))
+    dplyr::select(from.Scale, to.Scale, SubCompart = SubCompart.x, flow) 
 }

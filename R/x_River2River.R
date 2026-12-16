@@ -17,9 +17,9 @@ x_River2River <- function (RiverDischarge,
     dplyr::left_join(dischargeFRAC, by = c("from.Scale" = "Scale")) |>
   
     dplyr::mutate(
-      River2River = RiverDischarge * dischargeFRAC
+      flow = RiverDischarge * dischargeFRAC
     ) |>
-    dplyr::select(from.Scale, to.Scale, SubCompart, River2River)
+    dplyr::select(from.Scale, to.Scale, SubCompart, flow)
   
   return(out)
   

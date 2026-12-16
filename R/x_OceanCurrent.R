@@ -24,7 +24,7 @@ x_OceanCurrent <- function (OceanCurrent,
     dplyr::mutate(
       flow = OceanCurrent,
       from.SubCompart = dplyr::if_else(from_Temp > to_Temp, 
-                                       "sea", "deepsea"),
+                                       "sea", "deepocean"),
       to.SubCompart = from.SubCompart
     ) |>
     dplyr::select(-from_Temp, -to_Temp)
@@ -34,9 +34,9 @@ x_OceanCurrent <- function (OceanCurrent,
       flow = OceanCurrent,
       to.Scale = from.Scale,  # yes, this is the up/down sea-deepsea flow
       from.SubCompart = dplyr::if_else(from_Temp > to_Temp, 
-                                     "deepsea", "sea"),
+                                     "deepocean", "sea"),
       to.SubCompart = dplyr::if_else(from_Temp > to_Temp, 
-                                       "sea", "deepsea")
+                                       "sea", "deepocean")
     ) |>
     dplyr::select(-from_Temp, -to_Temp)
   

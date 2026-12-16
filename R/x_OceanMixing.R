@@ -24,12 +24,12 @@ x_OceanMixing <- function (Volume,
     mixingscales |>
       dplyr::select(from.SubCompart = SubCompart,  
                     to.Scale = Scale, from.Scale = Scale, flow) |>
-      dplyr::mutate(to.SubCompart = "deepsea"),
+      dplyr::mutate(to.SubCompart = "deepocean"),
     #and vice versa
     mixingscales |>
       dplyr::select(to.SubCompart = SubCompart, 
                     to.Scale = Scale, from.Scale = Scale, flow) |>
-      dplyr::mutate(from.SubCompart = "deepsea")
+      dplyr::mutate(from.SubCompart = "deepocean")
     
   )
   return(data.frame(out)) 

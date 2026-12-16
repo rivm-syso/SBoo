@@ -21,9 +21,9 @@ x_River2Sea <- function (RiverDischarge,
   
   # from river
   riverbox <- dplyr::inner_join(RiverDischarge, dischargeFRAC) |>
-    dplyr::mutate(River2Sea = RiverDischarge * (1 - dischargeFRAC)) |>
+    dplyr::mutate(flow = RiverDischarge * (1 - dischargeFRAC)) |>
     # filter > 0
-    dplyr::select(Scale, River2Sea)
+    dplyr::select(Scale, flow)
   
   # add a sea-scale from an nesting scale, if a scale has no sea
   riverbox <- riverbox |> 

@@ -16,7 +16,7 @@ x_CoastalSeas <- function(x_River2Sea, parent, ScaleIsGlobal) {
     dplyr::left_join(ScaleIsGlobal, by = c("to.Scale.y" = "Scale")) |>
     dplyr::filter(!ScaleIsGlobal) |>
   
-    dplyr::mutate(flow = (10 - 1) * River2Sea,
+    dplyr::mutate(flow = (10 - 1) * flow, # flow from River2Sea!
                   from.Subcompart = "sea") |>
     dplyr::rename(to.Scale = to.Scale.y) |>
     dplyr::select( from.Scale, to.SubCompart, from.SubCompart, to.Scale, flow)

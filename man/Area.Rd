@@ -4,16 +4,7 @@
 \alias{Area}
 \title{Area}
 \usage{
-Area(
-  AreaLand,
-  AreaSea,
-  landFRAC,
-  SubCompartName,
-  ScaleName,
-  Regional_and_Continental_deepocean,
-  parent,
-  SpeciesName
-)
+Area(AreaLand, AreaSea, landFRAC, SubCompartName, ScaleName, parent)
 }
 \arguments{
 \item{landFRAC}{fraction of land in the considered compartment [-]}
