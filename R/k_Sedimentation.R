@@ -14,8 +14,8 @@
 #' @param Regional_and_Continental_deepocean If this variable is TRUE, Regional and Continental deepocean compartments are removed
 #' @return k_Sedimentation, the rate constant for sedimentation as first order process
 #' @export
-k_Sedimentation <- function(FRinw, SettlingVelocity, DynViscWaterStandard, rhoMatrix, Matrix,
-                            VertDistance, RhoCP, RadCP, #RadS,
+k_Sedimentation <- function(FRinw, DynViscWaterStandard, rhoMatrix, Matrix,
+                            VertDistance, RhoCP, RadCP, SettlingVelocity,
                             SpeciesName, Test, parent){
 
   # Names of dataframe
@@ -65,9 +65,9 @@ k_Sedimentation <- function(FRinw, SettlingVelocity, DynViscWaterStandard, rhoMa
     ) |> 
     dplyr::rowwise() |>
     dplyr::mutate(
-      SetVelWater = f_SetVelWater(Shortest_side=RadCP*2, rho_species=RhoCP, rhoMatrix=rhoMatrix, 
+      SetVelWater = f_SetVel(Shortest_side=RadCP*2, rho_species=RhoCP, rhoMatrix=rhoMatrix, 
                                   DynViscWaterStandard=DynViscWaterStandard,DynViscAirStandard=NA,
-                                  Matrix=Matrix,SubCompartName=SubCompart, Shape=NA,Longest_side=NA, 
+                                  Matrix=Matrix, Shape=NA,Longest_side=NA, 
                                   Intermediate_side=NA, DragMethod="Original")
     ) |>
     dplyr::mutate(

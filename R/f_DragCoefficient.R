@@ -20,7 +20,7 @@ f_DragCoefficient <- function(DragMethod, Re, Psi, CSF, kS, kN) {
     return(NA)
   }
   
-  if (DragMethod == "Dioguardi" | DragMethod == "Default") {
+  if (DragMethod == "Dioguardi" | DragMethod == "Default" | DragMethod == "Original") { #?Original equals Default equals Dioguardi?
     term1 <- (24 / Re) * (((1 - Psi) / Re) + 1) ^ 0.25
     term2 <- (24 / Re) * (0.1806 * Re ^ 0.6459) * Psi ^ - (Re^0.08)
     term3 <- 0.4251 / (1 + (6880.95 / Re) * Psi ^ 5.05)
@@ -36,6 +36,7 @@ f_DragCoefficient <- function(DragMethod, Re, Psi, CSF, kS, kN) {
     term2 <- 0.46*kN/(1+5330*kS/(Re*kN))
     CD <- term1+term2
   } else {
+    browser()
     stop("Invalid DragMethod! Please choose from available DragMethods.")
   }
   return(CD)

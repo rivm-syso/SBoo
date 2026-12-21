@@ -17,25 +17,26 @@ f_Grav <- function(rhoParticle,
                    Shortest_side,
                    Longest_side, Intermediate_side, DragMethod) {
   
-  SetVel <- f_SetVelWater(
+  SetVel <- f_SetVel(
+    Shortest_side = Shortest_side,
     rho_species = rhoParticle,
     rhoMatrix = rhoFluid,
     DynViscWaterStandard = DynViscWaterStandard,
     DynViscAirStandard = NA,
-    Matrix = Matrix, SubCompartName = SubCompartName,
+    Matrix = Matrix, 
     Shape = Shape,
     Longest_side = Longest_side,
     Intermediate_side = Intermediate_side,
-    Shortest_side = Shortest_side,
-    DragMethod = DragMethod
+    DragMethod = DragMethod,
+    GN = constants::syms$gn
   )
 
-  SetVelOther <- f_SetVelWater(
+  SetVelOther <- f_SetVel(
     rho_species = rho_Otherparticle,
     rhoMatrix = rhoFluid,
     DynViscWaterStandard=DynViscWaterStandard,
     DynViscAirStandard = NA,
-    Matrix = Matrix, SubCompartName = SubCompartName,
+    Matrix = Matrix, 
     Shape = NA,
     Longest_side = NA,
     Intermediate_side = NA,

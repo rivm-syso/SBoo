@@ -15,10 +15,7 @@ k_Deagglomeration <- function (kdeag, SubCompartName, ScaleName, ScaleIsGlobal, 
   out <- parent$FromDataAndTo("k_Deagglomeration") |>
     # From
     dplyr::left_join(kdeag, by=c("SubCompart", "from.Species"="Species")) |>
-    #TODO should not be needed:
-    dplyr::filter(!(
-      ScaleIsGlobal & SubCompart %in% c("freshwatersediment", "lakesediment", "lake", "river", "agriculturalsoil", "othersoil")
-    )) |>
+   
     dplyr::mutate(
       k_Deagglomeration = kdeag
     )|>

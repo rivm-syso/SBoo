@@ -2,26 +2,24 @@
 #' @name v_SettlingVelocity
 #' @description Settling Velocity or terminal Velocity of particles in a fluid medium based on different DragMethods.
 #' NB SettlingVelocity is a function to be used for all types of partical species, not just nano-species. Therefor it's not a variable defining function.
+#' @param Shortest_side the shortst side of the particle as identified by user [m], replaces rad_species
 #' @param rho_species Density of particle [kg/m3]
 #' @param rhoMatrix Density of fluid matrix in which particle is present [kg/m3]
 #' @param DynViscAirStandard Dynamic viscosity of the fluid matrix [kg m-1 s-1]
 #' @param DynViscWaterStandard Dynamic viscosity of the fluid matrix [kg m-1 s-1]
-#' @param rad_species Radius of the particle [m]
 #' @param Matrix function is defined for Water and Air; slightly different algorithm [text]
 #' @param SubCompartName name of the different subcompartments, used to segregate different formulas [text] 
 #' @param Shape Shape as defined by user, different possibilities (see f_Vol for options) [text]
 #' @param Longest_side the longest side of the particle as defined by the user [m]
 #' @param Intermediate_side the intermediate side of the particle as defined by user [m]
-#' @param Shortest_side the shortst side of the particle as identified by user [m]
 #' @param DragMethod The Method used for computing the drag coefficient as defined by user, opportunity for choosing 4 different ones. See f_DragCoefficient for options
-#' @param Regional_and_Continental_deepocean If this variable is TRUE, Regional and Continental deepocean compartments are removed
 #' @return Settling velocity [m.s-1]
 #' @export
-SettlingVelocity <- function(rad_species,
-                             Shape = "Sphere", #case Null
-                             Longest_side,
-                             Intermediate_side, 
-                             Shortest_side, 
+SettlingVelocity <- function(Shortest_side, 
+                             Shape = "Sphere", #case NA
+                             Longest_side = Shortest_side,
+                             RadCP, 
+                             Intermediate_side = Shortest_side, 
                              rho_species, rhoMatrix, 
                              DynViscWaterStandard,
                              DynViscAirStandard,
@@ -31,82 +29,60 @@ SettlingVelocity <- function(rad_species,
                              VelInput,
                              parent, SpeciesName) {
 
-  out <- rad_species |>
+  out <- rho_species |>
+    dplyr::left_join(SpeciesName) |>
+    dplyr::left_join(RadCP) |>
+    dplyr::left_join(Matrix, by="SubCompart") |>
+    dplyr::left_join(rhoMatrix, by=c("Matrix")) |>
+    dplyr::filter(Matrix %in% c("air", "water")) |>
+
+    left_join_mayNA(Shortest_side) |>
     left_join_mayNA(Shape) |>
     left_join_mayNA(Longest_side) |>
-    left_join_mayNA(Intermediate_side) |>
-    left_join_mayNA(Shortest_side) |>
-    # for molecular..
-    dplyr::mutate(Shortest_side = dplyr::if_else(is.na(Shortest_side),
-                                   2 * rad_species, Shortest_side))
-  
-  GN <- constants::syms$gn
+    left_join_mayNA(Intermediate_side)
+
+    
   if (is.na(MinSettVel) || is.null(MinSettVel)) {
     MinSettVel <- 0
   }
   if (is.null(VelInput)) {
     VelInput = NA
   }
- 
+  if (is.na(VelInput)){
+    out$SettlingVelocity <- NA
+  } else { # fill relevant rows
+    # all needed dimensions
+    needDim <- The3D[The3D %in% colnames(out)]
+    stopifnot(is.data.frame(VelInput) &&
+                all(needDim %in% colnames(VelInput)) &&
+                "SettlingVelocity" %in% colnames(VelInput))
+    out <- out |>
+      dplyr::left_join(VelInput)
+  }
+
   out <- out |>
-    dplyr::left_join(Matrix, by="SubCompart") |>
-    dplyr::left_join(rho_species, by=c("Scale", "SubCompart", "Species")) |>
-    dplyr::left_join(rhoMatrix, by=c("Matrix")) |>
-    dplyr::filter(Matrix %in% c("air", "water")) |>
     dplyr::mutate(
       SettlingVelocity = dplyr::if_else(rho_species <= rhoMatrix,
-                                        MinSettVel, NA))
+                                        MinSettVel, SettlingVelocity))
     if (anyNA(out$SettlingVelocity)) {
-      # ponder on
+      # ponder on for NA rows
       out2 <- out |>
         dplyr::filter(is.na(SettlingVelocity)) |>
         dplyr::mutate(
-          # Functions: take rad_species as vector and Shape and all sides as single value, function return vector
-          Cunningham = f_Cunningham(rad_species),
-          Species_Volume = fVol(Shortest_side = Shortest_side, Shape = Shape, Longest_side = Longest_side,Intermediate_side = Intermediate_side),
-          surfaceareaparticle = f_SurfaceAreaParticle(Shape=Shape, Intermediate_side=Intermediate_side, Longest_side=Longest_side, rad_particle=rad_species),
-          perimeterparticle = f_PerimeterParticle(Shape=Shape, Intermediate_side=Intermediate_side,Longest_side=Longest_side, rad_particle=rad_species),
-          d_eq = (6/ pi * Species_Volume)^(1/3),
-          perimetercircle = f_PerimeterParticle(Shape="Sphere", rad_particle=d_eq/2),
-          surfaceareaperfectsphere = f_SurfaceAreaParticle(Shape="Sphere", rad_particle=d_eq/2),
-          
-          # Values based on function results
-          circularity = perimeterparticle/perimetercircle,
-          sphericity = surfaceareaperfectsphere/surfaceareaparticle,
-          Psi = sphericity/circularity, # Shape factor Dioguardi
-          CSF = rad_species/(sqrt(Longest_side*Intermediate_side)), #Corey Shape Factor
-          #Parameters for Bagheri et al. 2016
-          alpha = 0.45+10/exp(2.5*log10(rho_species/rhoMatrix)+30),
-          beta = 1-37/exp(3*log10(rho_species/rhoMatrix)+100),
-          f = Shortest_side/Intermediate_side,
-          e =  Intermediate_side/Longest_side,
-          FN = f^2*e*(d_eq^3/(Longest_side*Intermediate_side*Shortest_side)),
-          FS = f*e^1.3*(d_eq^3/(Longest_side*Intermediate_side*Shortest_side)),
-          kS = 1/2*(FS^(1/3)+FS^(-1/3)),
-          kN = 10^(alpha*(-log10(FN))^beta),
-          sv_water =2*(rad_species^2*(rho_species-rhoMatrix)*GN) / (9*DynViscWaterStandard),
-          sv_air =2*(rad_species^2*(rho_species-rhoMatrix)*GN*Cunningham) / (9*DynViscAirStandard)
-        ) |>
-        dplyr::mutate(
-          SettlingVelocity = dplyr::case_when(
-            is.na(rho_species) | is.na(rhoMatrix) ~ NA,
-            !is.na(VelInput) & !is.nan(VelInput) & VelInput != 0 ~ VelInput,
-            SubCompart =='cloudwater' ~ NA,
-            DragMethod == 'Original' & Matrix =='water' ~ sv_water,
-            DragMethod == 'Original' & Matrix =='air' ~ sv_air,
-            DragMethod != 'Original' & Matrix =='water' ~ f_SetVelSolver(d_eq=d_eq, Psi=Psi,
-                                                                         DynViscFluidStandard=DynViscWaterStandard,
-                                                                         rhoParticle=rho_species,
-                                                                         rhoFluid=rhoMatrix, DragMethod=DragMethod,
-                                                                         CSF=CSF, Matrix=Matrix, rad_species=rad_species,
-                                                                         kS=kS, kN=kN),
-            DragMethod != 'Original' & Matrix =='air' ~ f_SetVelSolver(d_eq=d_eq, Psi=Psi,
-                                                                       DynViscFluidStandard=DynViscAirStandard,
-                                                                       rhoParticle=rho_species,
-                                                                       rhoFluid=rhoMatrix, DragMethod=DragMethod,
-                                                                       CSF=CSF, Matrix=Matrix, rad_species=rad_species,
-                                                                       kS=kS, kN=kN),
-            TRUE ~ NA
+          Shortest_side = dplyr::if_else(SpeciesName == "Molecular",
+                                         2*RadCP, Shortest_side),
+          SettlingVelocity = f_SetVel(
+            Shortest_side = Shortest_side,
+            rho_species = rho_species,
+            rhoMatrix = rhoMatrix,
+            DynViscWaterStandard = DynViscWaterStandard,
+            DynViscAirStandard = DynViscAirStandard,
+            Matrix = Matrix,
+            Shape = Shape,
+            Longest_side = Longest_side,
+            Intermediate_side = Intermediate_side,
+            DragMethod = DragMethod,
+            GN = constants::syms$gn
           )
         )
       out <- 

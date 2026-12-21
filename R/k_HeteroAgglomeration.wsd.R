@@ -92,7 +92,7 @@ k_HeteroAgglomeration.wsd <- function(alpha, COL,SUSP, Shear,
     dplyr::rowwise() |>
     dplyr::mutate(
       ColGrav = f_Grav(rhoParticle= RhoS,radius_Otherparticle = RadCOL,rho_Otherparticle = rho_Otherparticle, rhoFluid = rhoMatrix,DynViscWaterStandard = DynViscWaterStandard,
-                       Matrix=Matrix,SubCompartName=SubCompartName, Shape=Shape,Longest_side=Longest_side, Intermediate_side=Intermediate_side, 
+                       Matrix=Matrix, Shape=Shape,Longest_side=Longest_side, Intermediate_side=Intermediate_side, 
                        Shortest_side=Shortest_side, DragMethod=DragMethod)
     )
   out <- out |>

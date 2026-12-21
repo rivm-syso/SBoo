@@ -9,48 +9,51 @@
 #' @return f_SurfaceAreaParticle [m2]
 #' @export
 
-f_SurfaceAreaParticle <- function(rad_particle,
+f_SurfaceAreaParticle <- function(Shortest_side,
                                   Shape = "Sphere", 
                                   Longest_side = Shortest_side, 
-                                  Intermediate_side = Shortest_side, 
-                                  Shortest_side = NULL
+                                  Intermediate_side = Shortest_side
                                   ) {
   
-  if (is.null(Shortest_side)){
-    #check at least one of rad_particle or Shortest_side
-    if (is.null(rad_particle)) {
-      stop("in f_SurfaceAreaParticle; at least either rad_particle, or Shortest_side should have a value")
-    } else Shortest_side <- rad_particle / 2
-  }
-  
-  SurfaceArea <- dplyr::case_when(
-     
-      Shape == "Ellipsoid" ~
-        4 * pi * (
-          (
-            ((Longest_side      / 2)^1.6075 * (Intermediate_side / 2)^1.6075) +
-              ((Longest_side      / 2)^1.6075 * (Shortest_side     / 2)^1.6075) +
-              ((Intermediate_side / 2)^1.6075 * (Shortest_side     / 2)^1.6075)
-          ) / 3
-        )^(1 / 1.6075),
-      
-      Shape %in% c("Cube", "Box", "Film") ~
-        2 * (Longest_side * Intermediate_side +
-               Intermediate_side * Shortest_side +
-               Shortest_side * Longest_side),
-      
-      Shape %in% c("Cylindric - circular", "Fiber") ~
-        (2 * (Shortest_side / 2)^2 + Longest_side * Shortest_side) * pi,
-      
-      Shape == "Cylindric - elliptic" ~ {
-        a <- Shortest_side     / 2
-        b <- Intermediate_side / 2
-        pi * (3 * (a + b) - sqrt((3 * a + b) * (a + 3 * b))) * Shortest_side +
-          2 * (pi * a * b)
-      },
-      
-      .default = 4 * pi * (Shortest_side / 2)^2 # Sphere
+  out <- left_join_mayNA(Shortest_side, Shape) |>
+    left_join_mayNA(Intermediate_side) |>
+    left_join_mayNA(Longest_side) |>
+
+    dplyr::mutate(
+      SurfaceAreaParticle =
+        dplyr::case_when(
+          is.na(Shape) ~ 4 * pi * (Shortest_side / 2)^2,  # Sphere
+          
+          Shape == "Ellipsoid" ~
+            4 * pi * (
+              (
+                ((Longest_side      / 2)^1.6075 * (Intermediate_side / 2)^1.6075) +
+                  ((Longest_side      / 2)^1.6075 * (Shortest_side     / 2)^1.6075) +
+                  ((Intermediate_side / 2)^1.6075 * (Shortest_side     / 2)^1.6075)
+              ) / 3
+            )^(1 / 1.6075),
+          
+          Shape %in% c("Cube", "Box", "Film") ~
+            2 * (Longest_side * Intermediate_side +
+                   Intermediate_side * Shortest_side +
+                   Shortest_side * Longest_side),
+          
+          Shape %in% c("Cylindric - circular", "Fiber") ~
+            pi * (Shortest_side^2 / 2 + Longest_side * Shortest_side),
+          # ? (2 * (Shortest_side / 2)^2 + Longest_side * Shortest_side) * pi,
+          
+          Shape == "Cylindric - elliptic" ~
+            pi * (3 * ((Shortest_side / 2) + (Intermediate_side / 2)) -
+                    sqrt(
+                      (3 * (Shortest_side / 2) + (Intermediate_side / 2)) *
+                        ((Shortest_side / 2) + 3 * (Intermediate_side / 2))
+                    )
+            ) * Shortest_side +
+            2 * (pi * (Shortest_side / 2) * (Intermediate_side / 2)),
+          
+          .default = 4 * pi * (Shortest_side / 2)^2 # Sphere
+        )
     )
 
-  return(SurfaceArea)
+  return(out$SurfaceAreaParticle)
 }

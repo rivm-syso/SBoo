@@ -53,7 +53,6 @@ SBcore <- R6::R6Class("SBcore",
       if (is.list(self$SuBmode)) {
         # set substance properties from list/json, all but SBmode
         SubstanceList <- self$SuBmode$Substance[!(names(self$SuBmode$Substance) == "SBmode")]
-        browser()
         private$Block2DAG(SubstanceList)
         NonSubstanceList <- self$SuBmode[names(self$SuBmode) != "Substance"]
         private$Block2DAG(NonSubstanceList)

@@ -9,23 +9,16 @@
 #' @return fPerimeterParticle [m]
 #' @export
 
-f_PerimeterParticle <- function(rad_particle,
+f_PerimeterParticle <- function(Shortest_side,
                                 Shape, 
                                 Longest_side = NA, 
-                                Intermediate_side = NA, 
-                                Shortest_side = NA) {
+                                Intermediate_side = NA) {
   
-  out <- rad_particle |>
+  out <- Shortest_side |>
     left_join_mayNA(Shape) |>
-    left_join_mayNA(Shortest_side) |>
     left_join_mayNA(Intermediate_side) |>
     left_join_mayNA(Longest_side) |>
     
-  # Check if Shortest side is NA or NULL and assign default values if so
-  dplyr::mutate(Shortest_side = dplyr::if_else(is.na(Shortest_side),
-                                               2 * rad_particle,
-                                               Shortest_side)) 
-  
   # Check if any of Intermediate or Longest sides is NA or NULL and assign default values if so
   # if (is.na(Intermediate_side) || is.null(Intermediate_side) ||is.na(Longest_side) || is.null(Longest_side)) {
   #   Intermediate_side <- rad_particle * 2 #maybe 0.75 or build in shape functions
@@ -34,7 +27,6 @@ f_PerimeterParticle <- function(rad_particle,
   
   # The exception above should be implemented in initWorld
 
-  out <- out |>
     dplyr::mutate(
       perimeter = dplyr::case_when(
         Shape == "Sphere" | is.na(Shape) ~ pi * Shortest_side,
@@ -56,6 +48,7 @@ f_PerimeterParticle <- function(rad_particle,
           pi * (3 * (a + b) - sqrt((3 * a + b) * (a + 3 * b)))
         }
       )
-    ) 
+    )
+  
   return(out$perimeter)
 }
