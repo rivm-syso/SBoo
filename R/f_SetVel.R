@@ -13,7 +13,8 @@ f_SetVel <- function(Shortest_side, # for simplification only Shortest_side is n
                      DynViscWaterStandard,
                      DynViscAirStandard,
                      Matrix, Shape,
-                     Longest_side, Intermediate_side, 
+                     Longest_side = 2 * Shortest_side, 
+                     Intermediate_side = 2 * Shortest_side, 
                      DragMethod, GN=constants::syms$gn) {
   
   out <- rho_species |>
