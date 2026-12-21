@@ -13,7 +13,7 @@
 #'@return k_Erosion Erosion of attached ENP species (P) from soil to water #[s-1]
 #'@export
 k_Erosion <- function(relevant_depth_s,penetration_depth_s, EROSIONsoil, VertDistance,
-                      FracROWatComp,
+                      FracROWatComp, #ScaleIsGlobal,
                       ScaleName, SubCompartName,  Matrix, landFRAC, SpeciesName, parent){
   
   # Names of dataframe
@@ -22,11 +22,11 @@ k_Erosion <- function(relevant_depth_s,penetration_depth_s, EROSIONsoil, VertDis
   # Output
   out <- parent$FromDataAndTo("k_Erosion") |>
     # To, skips a lot first 
-    dplyr::left_join(FracROWatComp, by=c("to.SubCompart" = "SubCompart", "Scale", "Species")) |>
+    dplyr::left_join(FracROWatComp, by=c("to.SubCompart" = "SubCompart", "Scale")) |>
     dplyr::filter(!is.na(FracROWatComp)) |>
-    # Not occuring:
-    dplyr::filter(!(Scale %in% c("Regional", "Continental") & to.SubCompart == "sea")) |>
-    dplyr::filter(!(Scale %in% c("Tropic", "Moderate", "Arctic") & to.SubCompart != "sea")) |>
+    # # Not occuring: should be handled by states; use ScaleIsGlobal is needed
+    # dplyr::filter(!(Scale %in% c("Regional", "Continental") & to.SubCompart == "sea")) |>
+    # dplyr::filter(!(Scale %in% c("Tropic", "Moderate", "Arctic") & to.SubCompart != "sea")) |>
     # From
     dplyr::left_join(landFRAC, by=c("from.SubCompart" = "SubCompart", "Scale")) |>
     dplyr::filter(!is.na(landFRAC)) |>

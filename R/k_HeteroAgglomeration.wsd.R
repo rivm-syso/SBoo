@@ -33,7 +33,6 @@
 #' @param Intermediate_side description
 #' @param Shortest_side description
 #' @param DragMethod Drag method [character string]
-#' @param Regional_and_Continental_deepocean If this variable is TRUE, Regional and Continental deepocean compartments are removed
 #' @return k.HeteroAgglomeration, the rate constant for 1rst order process: heteroagglomeration [s-1]
 # #' @seealso \code{\link{f_Brown}}, \code{\link{f_Inter}} and \code{\link{f_Grav}}
 #' @export
@@ -43,7 +42,7 @@ k_HeteroAgglomeration.wsd <- function(alpha, COL,SUSP, Shear,
                                       RhoS,Shape,RadCOL,RadCP,Temp,DynViscWaterStandard,RhoCOL,RhoCP,rhoMatrix,Udarcy,FRACs,hamakerSP.w,
                                       Matrix, SpeciesName,SubCompartName, ScaleName,
                                       Longest_side, Intermediate_side, Shortest_side, 
-                                      DragMethod, Regional_and_Continental_deepocean, parent){
+                                      DragMethod, parent){
   
   kboltz <- constants::syms$k
   GN <- constants::syms$gn
@@ -93,7 +92,7 @@ k_HeteroAgglomeration.wsd <- function(alpha, COL,SUSP, Shear,
     dplyr::rowwise() |>
     dplyr::mutate(
       ColGrav = f_Grav(rhoParticle= RhoS,radius_Otherparticle = RadCOL,rho_Otherparticle = rho_Otherparticle, rhoFluid = rhoMatrix,DynViscWaterStandard = DynViscWaterStandard,
-                       Matrix=Matrix,SubCompartName=SubCompartName, Shape=Shape,Longest_side=Longest_side, Intermediate_side=Intermediate_side, 
+                       Matrix=Matrix, Shape=Shape,Longest_side=Longest_side, Intermediate_side=Intermediate_side, 
                        Shortest_side=Shortest_side, DragMethod=DragMethod)
     )
   out <- out |>

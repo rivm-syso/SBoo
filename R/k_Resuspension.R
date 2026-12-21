@@ -25,7 +25,7 @@ k_Resuspension <- function(VertDistance, # SettlVelocitywater
                            NETsedrate,
                            RadCP, RhoCP, FRACs, SUSP, 
                            Matrix,
-                           SpeciesName, ScaleName, SubCompartName, Test, Regional_and_Continental_deepocean,
+                           SpeciesName, ScaleName, SubCompartName, Test,
                            SettlingVelocity, parent) {
 
   # Making to dataframe
@@ -77,18 +77,8 @@ k_Resuspension <- function(VertDistance, # SettlVelocitywater
       RESUSflow = pmax(0, GROSSEDrate - NETsedrate),
 
       # Resuspension k to water [s-1]
-      k_Resuspension = dplyr::case_when(
-        # If Regional_and_Continental_deepocean is FALSE, no resuspension from marinesediment to deepocean
-        ScaleName %in% c("Regional", "Continental") & to.SubCompart == 'deepocean' &
-          (isFALSE(Regional_and_Continental_deepocean) || is.na(Regional_and_Continental_deepocean) || Regional_and_Continental_deepocean == "FALSE") ~
-        NA,
+      k_Resuspension = RESUSflow / VertDistance
 
-        #If Regional_and_Continental_deepocean is TRUE, no resuspension from marinesediment to sea
-        ScaleName %in% c("Regional", "Continental") & to.SubCompart == 'sea' &
-          (!is.na(Regional_and_Continental_deepocean) && (isTRUE(Regional_and_Continental_deepocean) || Regional_and_Continental_deepocean == "TRUE")) ~
-        NA,
-        TRUE ~ RESUSflow / VertDistance
-      )
     ) |>
     dplyr::rename(from.SubCompart = SubCompart) |>
     dplyr::filter(!is.na(k_Resuspension)) |>

@@ -1,29 +1,23 @@
 #' @title RiverDischarge [s-1]
-#' @name x_RiverDischarge
+#' @name v_RiverDischarge
 #' @param RunoffFlow RunoffFlow flow from soil to river [m3.s-1]
 #' @param RainOnFreshwater Water flow of rain directly on lake/river [m3.s-1] 
-#' @param dischargeFRAC Fraction discharge of freshwater between regional and continental scales and vice versa [-]
-#' @param x_ContRiver2Reg Flow from continental to regional river water [s-1] 
 #' @return River Discharge [s-1]
 #' @export
-x_RiverDischarge <- function (RunoffFlow, RainOnFreshwater, 
-                              dischargeFRAC, x_ContRiver2Reg, 
-                              parent){
-  
-  out <- parent$FromDataAndTo("x_RiverDischarge")
+RiverDischarge <- function (RunoffFlow, RainOnFreshwater, 
+                              parent){ # dischargeFRAC applied when calculating flow
   
   Runoff <- RunoffFlow |>
     dplyr::group_by(Scale) |>
     dplyr::summarise(allsoils_runoff = sum(RunoffFlow, na.rm = TRUE))
     
-  out <- out |> 
-    dplyr::left_join(Runoff) |>
-    dplyr::left_join(dischargeFRAC) |>
-    dplyr::left_join(RainOnFreshwater, by = c("from.SubCompart" = "SubCompart", "Scale")) |>
+  out <- RainOnFreshwater |> 
+    dplyr::filter(SubCompart == "river") |>
+    dplyr::inner_join(Runoff) |>
     dplyr::mutate(
-      flow = (allsoils_runoff + RainOnFreshwater) * (1-dischargeFRAC)
+      RiverDischarge = (allsoils_runoff + RainOnFreshwater) 
     ) |>
-    dplyr::select(-allsoils_runoff, -RainOnFreshwater, -dischargeFRAC)
+    dplyr::select(-allsoils_runoff, -RainOnFreshwater)
   
   return(out)
   

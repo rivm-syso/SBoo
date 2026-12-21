@@ -17,15 +17,15 @@ x_LakeOut <- function(RainOnFreshwater, RunoffFlow, FracROWatComp, parent){
   RainOnFreshwater <- RainOnFreshwater |> 
     dplyr::group_by(Scale) |>
     dplyr::summarise(RainOnFreshwater = sum(RainOnFreshwater, na.rm = TRUE))
-      
+  
   out <- parent$FromDataAndTo("x_LakeOut") |>
     dplyr::left_join(Runoff) |>
     dplyr::left_join(RainOnFreshwater) |>
-    dplyr::left_join(FracROWatComp, by=c("from.SubCompart" = "SubCompart", "Scale", "Species")) |>
+    dplyr::left_join(FracROWatComp, by = c("from" = "SubCompart", "Scale")) |>
     dplyr::mutate(
       flow = RainOnFreshwater + (FracROWatComp * allsoils_runoff)
     ) |>
-    dplyr::select(from.SubCompart, to.SubCompart, Scale, Species, flow)
+    dplyr::select(from.SubCompart = from, to.SubCompart = to, Scale, flow)
   
   return(data.frame(out))
   

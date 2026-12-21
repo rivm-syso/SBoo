@@ -26,7 +26,16 @@ SBcore <- R6::R6Class("SBcore",
         SubComparts = self$RawTables$DimsTables[["SubCompart"]],
         Rules = Rules,
         ModeRules = ModeRules)
+
+      # trim down Scales to those inside ScaleStructure and vv
+      StateScales <- unique(private$States$asDataFrame$Scale)
+      # Read ScaleStructure, with filter
+      private$scaleStructure <- ScaleStructure$new(ScalePath = "Scales.json", 
+                                                   dataPath = private$myDataLocation,
+                                                   filterOn = StateScales)
+      private$States$filterScale(private$scaleStructure$get_ordered_structure()$ScaleName)
       
+      # set back-link to myself to make it reachable 
       private$States$myCore <- self
 
       # init reactives
@@ -45,8 +54,8 @@ SBcore <- R6::R6Class("SBcore",
         # set substance properties from list/json, all but SBmode
         SubstanceList <- self$SuBmode$Substance[!(names(self$SuBmode$Substance) == "SBmode")]
         private$Block2DAG(SubstanceList)
-        NonSubstanceList <- self$SuBmode[!(names(self$SuBmode) == "Substance")]
-        private$Block2DAG(SubstanceList)
+        NonSubstanceList <- self$SuBmode[names(self$SuBmode) != "Substance"]
+        private$Block2DAG(NonSubstanceList)
       }
 
       # used as "setting" in ReactiveDAG
@@ -56,7 +65,6 @@ SBcore <- R6::R6Class("SBcore",
       
       # flows 4 advection
       flows <- self$RawTables$FlowIO
-        
       # (other) processes
       process_functions = read.csv(file.path(SBooDataLocation, "Processes4SpeciesTp.csv"))
       processes4Mode <- process_functions$Process[process_functions[, private$SBmode] == "X"]
@@ -462,12 +470,19 @@ SBcore <- R6::R6Class("SBcore",
       # Calculate (fetch) flows, assign to Advection process and add to kaas
       fromVolume <- self$fetchData("Volume")
       
+      species_vec <- private$States$asDataFrame |>
+        dplyr::pull(Species) |> unique()
+      species_vecs <- data.frame(
+        to.Species = species_vec,
+        from.Species = species_vec
+      )
       asProcess_list <- lapply(private$flows, function(fl) {
         flow_calculated <- self$fetchData(fl)
-        k2_Advection(flow_calculated, fromVolume) |>
-          dplyr::select(-flow) |>
-          dplyr::mutate(process = "k_Advection")
+        k2_Advection(flow_calculated, fromVolume, fl) |>
+          dplyr::cross_join(species_vecs)
       })
+      
+      
       # Calculate (fetch) all other processes
       ProcessKaas <- lapply(private$processes, function(procs) {
         self$fetchData(procs)
@@ -619,22 +634,6 @@ SBcore <- R6::R6Class("SBcore",
       return (list(complete_nodes_piter = complete_nodes_piter, missing_vars = unique(missing_vars)))
     },  
     
-    #' @description set a constant in the internal data, to enable use by SB variable etc.
-    #' @param ... named value
-    SetConst = function(...){
-      #if ... is a list with a single data.frame, the const has dimensions
-      Params <- list(...)
-      #there can only be one at a time
-      if (length(Params) != 1){
-        stop("SetConst can deal with one Const at a time")
-      }
-      if (isa(Params, "list") && isa(Params[[1]], "data.frame")) {
-        private$UpdateDL(Params[[1]])
-      } else {
-        private$UpdateDL(...)
-      }
-    },
-    
     #' @description if UpdateRows is a list of variables (each containing a fetchdata() result): see private$MutateVar,
     #' if UpdateRows is (a csv filename of) a single dataframe it will be converted before the call
     mutateVars = function(UpdateRows) {
@@ -724,20 +723,18 @@ SBcore <- R6::R6Class("SBcore",
         if (nrow(flows) == 0){
           stop(paste("no from/to found for", processName))
         }
-        one3D <- unique(flows$Dimension)
-        stopifnot(length(one3D) == 1)
-        forwhichCol <- ifelse(one3D == "Scale", "SubCompart", "Scale") #the "other"
-        dim1 <- flows |> dplyr::rename(
-          !!paste("from", one3D, sep = ".") := from,
-          !!paste("to",   one3D, sep = ".") := to,
-          !!forwhichCol := forWhich
-        ) |> 
-          dplyr::select(-FlowName, -Dimension) |>
-          expand.grid.df(self$states$asDataFrame |> 
-                           dplyr::select(Species) |>
-                           dplyr::distinct()
-          )
-        return(dim1)
+        # expand for scales using states
+        Scale <- self$states$asDataFrame |> 
+          dplyr::select(Scale, SubCompart) |>
+          dplyr::distinct() |>
+          dplyr::filter(SubCompart %in% c(flows$from, flows$to)) |>
+          #obtain all scales that have both the from and to subcompart
+          dplyr::group_by(SubCompart) |>
+          dplyr::summarise(scales = list(unique(Scale)), .groups = "drop") |>
+          dplyr::pull(scales) |>
+          purrr::reduce(intersect)
+        
+        return(tidyr::expand_grid(Scale, flows))
       }
       # it is a process
       stopifnot(sum(hit3D) == 1) #there can only be one
@@ -807,6 +804,18 @@ SBcore <- R6::R6Class("SBcore",
       return(dim1)
     },
     
+    from_toScaleAdvection = function(direction = c("up", "down")){
+      private$scaleStructure$from_to(direction)
+    },
+    
+    parent_join = function(DataInFrame){
+      private$scaleStructure$parent_join(DataInFrame)
+    },
+    
+    parent_walk = function(dataInFrame, fun, direction = "up"){
+      private$scaleStructure$walk_structure(dataInFrame, fun, direction)
+    },
+
     #' @description states and all data-layer to an rds-file
     save_world = function(filename){
       whole_world <- list(
@@ -897,12 +906,7 @@ SBcore <- R6::R6Class("SBcore",
       if (missing(value)){
         private$Substance
       } else {
-        # update Substance and other data from 
-        # substance block in private$suBmode to ReactiveDAG
-        theList <- private$suBmode[[value]]
-        browser() # are there multiple substances??
-        private$set_sources(theList)
-        private$Substance <- value
+        stop("use set_substance(json or list) to alter substance and its properties")
       }
     },
     RawTables = function(value){
@@ -980,6 +984,7 @@ SBcore <- R6::R6Class("SBcore",
     myReactiveDAG = NULL,
     
     States = NULL,
+    scaleStructure = data.frame(),
     Substance = NULL,
     Substancemessage = FALSE,
     solvername = NULL, 
@@ -994,6 +999,128 @@ SBcore <- R6::R6Class("SBcore",
     filterstates = list(),
     substanceproperties = list(),
 
+    ReadScaleStructure = function(ScalePath, root_name = "World"){ 
+      
+      # find file as full path, or in myDataLocation 
+      if (file.exists(ScalePath)) {
+        path <- ScalePath
+      } else {
+        path <- file.path(private$myDataLocation, ScalePath)
+      }
+      if (!file.exists(path)) {
+        stop(paste("json file for Scale does not exist:", path))
+      }
+      raw <- jsonlite::read_json(path, simplifyVector = FALSE)
+      if (!is.list(raw) || length(raw) == 0) {
+        stop("JSON must be a non-empty array of scale objects.")
+      }
+
+      nodes <- tidyr::tibble(
+        file_order = seq_along(raw),
+        id = purrr::map_chr(raw, \(x) x$ScaleName %||% NA_character_),
+        name = id,
+        parent_raw = purrr::map_chr(raw, \(x) x$ParentScale %||% ""),
+        siblings = purrr::map(raw, \(x) x$ConnectingSiblings %||% character())
+      ) |>
+        dplyr::mutate(
+          parent = dplyr::na_if(parent_raw, ""),
+          parent = dplyr::if_else(is.na(parent), root_name, parent),
+          ScaleName = id,
+          siblings = purrr::map(siblings, as.character)
+        ) |>
+        dplyr::select(ScaleName, parent, siblings, file_order)
+      
+      if (any(is.na(nodes$ScaleName) | nodes$ScaleName == "")) {
+        stop("Every node must have a non-empty `ScaleName`.")
+      }
+      
+      if (any(duplicated(nodes$ScaleName))) {
+        dup_ids <- nodes$ScaleName[duplicated(nodes$ScaleName)] |> unique()
+        stop(
+          paste0(
+            "ScaleName values must be unique. Duplicates: ",
+            paste(dup_ids, collapse = ", ")
+          )
+        )
+      }
+      
+      root_row <- dplyr::tibble(
+        ScaleName = root_name,
+        parent = NA_character_,
+        siblings = list(character()),
+        file_order = 0L
+      )
+      
+      if (root_name %in% nodes$ScaleName) {
+        nodes <- nodes |>
+          dplyr::mutate(
+            parent = dplyr::if_else(ScaleName == root_name, NA_character_, parent)
+          )
+      } else {
+        nodes <- dplyr::bind_rows(root_row, nodes)
+      }
+      
+      unknown_parents <- nodes |>
+        dplyr::filter(!is.na(parent), !parent %in% ScaleName)
+      
+      if (nrow(unknown_parents) > 0) {
+        stop(
+          paste0(
+            "Some `ParentScale` values do not match any `ScaleName`: ",
+            paste(unique(unknown_parents$parent), collapse = ", ")
+          )
+        )
+      }
+      
+      unknown_siblings <- nodes |>
+        dplyr::mutate(bad_siblings = purrr::map(siblings, \(x) x[!x %in% nodes$ScaleName])) |>
+        dplyr::filter(purrr::map_int(bad_siblings, length) > 0)
+      
+      if (nrow(unknown_siblings) > 0) {
+        bad_names <- unknown_siblings$bad_siblings |>
+          unlist() |>
+          unique()
+        
+        stop(
+          paste0(
+            "Some `ConnectingSiblings` values do not match any `ScaleName`: ",
+            paste(bad_names, collapse = ", ")
+          )
+        )
+      }
+      
+      nodes |>
+        dplyr::arrange(file_order)
+      
+    },
+    
+    get_total_order = function(scale_structure) {
+      get_depth <- function(node, df) {
+        depth <- 0L
+        
+        repeat {
+          parent <- df |>
+            dplyr::filter(.data$ScaleName == node) |>
+            dplyr::pull(.data$parent)
+          
+          if (length(parent) == 0 || is.na(parent) || parent == "" || !(parent %in% df$ScaleName)) {
+            break
+          }
+          
+          depth <- depth + 1L
+          node <- parent
+        }
+        
+        depth
+      }
+      
+      scale_structure |>
+        dplyr::mutate(
+          depth = purrr::map_int(.data$ScaleName, get_depth, df = scale_structure)
+        ) |>
+        dplyr::arrange(dplyr::desc(.data$depth), .data$file_order) |>
+        dplyr::pull(.data$ScaleName)
+    },
     
     getStates = function(Scales, Species, SubComparts,
                          Rules, ModeRules){

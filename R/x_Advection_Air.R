@@ -10,29 +10,28 @@ x_Advection_Air <- function(AirFlow, parent){
   # The airflow was step 1; now the corrections for the mass balance to add up..
   # "normal" k is 1/Tau ;  Airflow = Volume/Tau
   
-  out <- parent$FromDataAndTo("x_Advection_Air")
+  # The logic has changed from hard coded rules to general rules that relate 
+  # to the nesting / siblings of scales:
+  # 1) If a scales has 1 nested "child" that child is calculated first; 
+  # the advection the other way around is the same
+  # 2) for siblings (same parent and a common border) the order is set by the order in the Scales.json
+  # If a sibling has a value (is calculated earlier) the advection the other way around is the same
+
+  out <- parent$from_toScaleAdvection("up") |>
+    dplyr::left_join(AirFlow, by = c("from.Scale" = "Scale")) |>
+    dplyr::rename(origFlow = AirFlow) |>
+    # may the other way, minding mass balance
+    dplyr::left_join(AirFlow, by = c("to.Scale" = "Scale")) |>
+    dplyr::rename(reverseFlow = AirFlow) |>
+    # the order determines priority
+    dplyr::mutate(flow = NA) 
   
-  # to keep mass balance
-  Cont2Regional <- AirFlow$AirFlow[AirFlow$Scale == "Regional"]
-  Moder2Cont <- AirFlow$AirFlow[AirFlow$Scale == "Continental"] - Cont2Regional
-  
-  out <- out |>
-    dplyr::left_join(AirFlow, by = c("from.Scale" = "Scale", "SubCompart")) |>
-    dplyr::rename(from.AirFlow = AirFlow) |>
-    dplyr::left_join(AirFlow, by = c("to.Scale" = "Scale", "SubCompart")) |>
-    dplyr::rename(to.AirFlow = AirFlow) |>
-    
+    # finally
+  out |> 
     dplyr::mutate(flow = dplyr::case_when(
-      #exceptions first
-      from.Scale == "Continental" & to.Scale == "Regional"   ~ Cont2Regional,  # scalar or length n
-      from.Scale == "Moderate"    & to.Scale == "Continental" ~ Moder2Cont,
-      from.Scale == "Continental" & to.Scale == "Moderate"    ~ Moder2Cont,
-      from.Scale %in% c("Arctic", "Regional", "Tropic")       ~ from.AirFlow,
-      TRUE                                                     ~ to.AirFlow
-    )) |> 
-    
-    # remove columns
-    dplyr::select(-from.AirFlow, -to.AirFlow)
-  
-  return (out)
+      row_no > row_no_rev ~ reverseFlow,
+      .default = origFlow,
+    )) |>
+      # remove columns
+    dplyr::select(from.Scale, to.Scale, SubCompart = SubCompart.x, flow) 
 }
