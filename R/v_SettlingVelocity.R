@@ -16,6 +16,7 @@
 #' @return Settling velocity [m.s-1]
 #' @export
 SettlingVelocity <- function(Shortest_side, 
+                             rad_species,
                              Shape = "Sphere", #case NA
                              Longest_side = Shortest_side,
                              RadCP, 
@@ -29,6 +30,8 @@ SettlingVelocity <- function(Shortest_side,
                              VelInput,
                              parent, SpeciesName) {
 
+  #browser()
+  
   out <- rho_species |>
     dplyr::left_join(SpeciesName) |>
     dplyr::left_join(RadCP) |>
@@ -39,7 +42,8 @@ SettlingVelocity <- function(Shortest_side,
     left_join_mayNA(Shortest_side) |>
     left_join_mayNA(Shape) |>
     left_join_mayNA(Longest_side) |>
-    left_join_mayNA(Intermediate_side)
+    left_join_mayNA(Intermediate_side) |>
+    left_join_mayNA(rad_species)
 
     
   if (is.na(MinSettVel) || is.null(MinSettVel)) {
@@ -70,7 +74,7 @@ SettlingVelocity <- function(Shortest_side,
         dplyr::filter(is.na(SettlingVelocity)) |>
         dplyr::mutate(
           Shortest_side = dplyr::if_else(SpeciesName == "Molecular",
-                                         2*RadCP, Shortest_side),
+                                         2*RadCP, rad_species*2),
           SettlingVelocity = f_SetVel(
             Shortest_side = Shortest_side,
             rho_species = rho_species,
