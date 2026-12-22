@@ -24,9 +24,8 @@ rad_species <- function(SpeciesName, SubCompartName, ScaleName,
                         Longest_side, Shape,
                         parent) {
   
-  out <- ScaleName |>
-    tidyr::expand_grid(SubCompartName, SpeciesName) |>
-    parent$states$clipStates() |>
+  out <- parent$states$asDataFrame |>
+    left_join(SpeciesName) |>
     dplyr::left_join(RadCOL, by=c("SubCompart")) |>
     dplyr::left_join(RadCP, by=c("SubCompart")) |>
     dplyr::left_join(NumConcNuc, by=c("Scale")) |>
@@ -61,9 +60,9 @@ rad_species <- function(SpeciesName, SubCompartName, ScaleName,
   out <- out |>
     dplyr::mutate(
       Vol_shape = fVol(Shape = Shape,Longest_side = Longest_side,Intermediate_side = Intermediate_side,Shortest_side = Shortest_side),
-      Vol_RadNuc = fVol(Shortest_side = RadNuc * 2),
-      Vol_RadCOL = fVol(Shortest_side = RadCOL * 2),
-      Vol_RadCP = fVol(Shortest_side = RadCP * 2)
+      Vol_RadNuc = fVol(Shortest_side = RadNuc * 2, Shape = "Sphere"),
+      Vol_RadCOL = fVol(Shortest_side = RadCOL * 2, Shape = "Sphere"),
+      Vol_RadCP = fVol(Shortest_side = RadCP * 2, Shape = "Sphere")
     ) |>    
     # Determine rad species
     dplyr::mutate(

@@ -25,21 +25,33 @@ rho_species <- function (SpeciesName, SubCompartName,ScaleName,
   # if (!Shape %in% c("Ellipsoid", "Cube", "Box", "Film", "Cylindric - circular", "Cylindric - elliptic", "Fiber", "Sphere", "Default")) {
   #   stop("Invalid Shape! Please choose from Sphere, Ellipsoid, Cube, Box, Cylindric - circular, Fiber, or Cylindric - elliptic.")
   # }
-
-  out <- ScaleName |>
-    tidyr::expand_grid(SubCompartName, SpeciesName) |>
+  
+  #browser()
+  
+  out <- parent$states$asDataFrame |>
+    left_join(SpeciesName) |>
+    # ScaleName |>
+    # tidyr::expand_grid(SubCompartName, SpeciesName) |>
     dplyr::left_join(RadCOL, by=c("SubCompart")) |>
     dplyr::left_join(RhoCOL, by=c("SubCompart")) |>
     dplyr::left_join(RadCP, by=c("SubCompart")) |>
     dplyr::left_join(RhoCP, by=c("SubCompart")) |>
+    filter(!is.na(RadCOL) & !is.na(RhoCOL) & !is.na(RadCP) & !is.na(RhoCP))
+  
+  out <- out |>
     dplyr::left_join(NumConcNuc, by=c("Scale")) |>
-    dplyr::left_join(NumConcAcc, by=c("Scale")) |>
-    parent$states$clipStates() |>
+    dplyr::left_join(NumConcAcc, by=c("Scale")) 
+  
+  # Pivot longer; because all natural particles are spheres but synthetic particles aren't
+  
+  
+  out <- out |>
     left_join_mayNA(Shape) |>
     left_join_mayNA(Shortest_side) |>
     left_join_mayNA(Intermediate_side) |>
-    left_join_mayNA(Longest_side) |>
-    
+    left_join_mayNA(Longest_side) 
+  
+  out <- out |>
     dplyr::mutate(
       RhoS = RhoS, RhoNuc = RhoNuc,RadNuc = RadNuc,
     )|>
@@ -50,12 +62,14 @@ rho_species <- function (SpeciesName, SubCompartName,ScaleName,
       )
     ) |>
     dplyr::mutate(
-      Vol_RadNuc = fVol(Shortest_side = RadNuc * 2, Shape = Shape),
-      Vol_RadCOL = fVol(Shortest_side = RadCOL * 2, Shape = Shape),
-      Vol_RadCP = fVol(Shortest_side = RadCP * 2, Shape = Shape),
+      Vol_RadNuc = fVol(Shortest_side = RadNuc * 2, Shape = "Sphere"),
+      Vol_RadCOL = fVol(Shortest_side = RadCOL * 2, Shape = "Sphere"),
+      Vol_RadCP = fVol(Shortest_side = RadCP * 2, Shape = "Sphere"),
       Vol_shape = fVol(Shortest_side = Shortest_side, Shape = Shape, Longest_side = Longest_side,Intermediate_side = Intermediate_side)
     ) |>
-    dplyr::ungroup() |>
+    dplyr::ungroup() 
+  
+  out <- out |>
     dplyr::mutate(
       rho_species = dplyr::case_when(
         SpeciesName == 'Molecular' ~ RhoCP, # yes, we assume adsorbed to natural particle
