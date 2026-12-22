@@ -29,8 +29,6 @@ SettlingVelocity <- function(Shortest_side,
                              MinSettVel, 
                              VelInput,
                              parent, SpeciesName) {
-
-  #browser()
   
   out <- rho_species |>
     dplyr::left_join(SpeciesName) |>
