@@ -12,100 +12,37 @@ Area <- function (AreaLand,
                   landFRAC,
                   SubCompartName,
                   ScaleName,
+                  Compartment,
                   parent) {
   
-  browser()
-  # Generate all subcompartment-scale combinations
-  out <- tidyr::crossing(SubCompartName, ScaleName) |>
-    dplyr::select(-SubCompartName, -ScaleName)
-  
-  out <- out |>
+  out <- parent$states$asDataFrame |>
+    select(Scale, SubCompart) |>
+    distinct() |>
+    left_join(Compartment) |>
     dplyr::left_join(AreaSea, by = "Scale") |>
-    dplyr::left_join(AreaLand, by = "Scale") |>
+    dplyr::left_join(AreaLand, by = "Scale") |> 
     dplyr::mutate(
       SubCompart_used = dplyr::case_when(
         SubCompart == "lakesediment" ~ "lake",
         SubCompart == "freshwatersediment" ~ "river",
         TRUE ~ SubCompart
       )
-    )
-  
-  # Calculate the area directly
-  out <- out |>
+    ) |>
     dplyr::left_join(
       landFRAC,
       by = c("Scale", "SubCompart_used" = "SubCompart")
     ) |>
+    dplyr::rename(ScaleName = Scale) |>
     dplyr::mutate(
-      area_raw = dplyr::case_when(
-        SubCompart_used %in% c("air", "cloudwater") ~
-          AreaLand + AreaSea,
-        
-        SubCompart_used %in% c("sea", "marinesediment", "deepocean") ~
-          AreaSea,
-        
-        TRUE ~ landFRAC * AreaLand
+      Area = dplyr::case_when(
+        Compartment == "air" ~ AreaLand + AreaSea,
+        !is.na(landFRAC) ~ landFRAC * AreaLand,
+        is.na(landFRAC) & Compartment %in% c("sediment", "water") ~ AreaSea,
+        is.na(landFRAC) & Compartment == "soil" ~ AreaLand,
+        TRUE ~ NA_real_
       )
     ) |>
-    dplyr::rename(ScaleName = Scale)
-  
-  # Keep only existing Scale-SubCompart combinations
-  
-  
-  # 
-  
-  
-  #out_clipped <- purrr::reduce(out, ~ dplyr::full_join(.x, .y, by= intersect(names(.x), names(.y)))) |> parent$states$clipStates()
-
-  
-  # Still needed for the existing othersoil correction below
-  parent_raw <- parent$parent_join(out) |>
-    dplyr::group_by(parentNode, SubCompart) |>
-    dplyr::summarise(
-      TotalChildArea = sum(area_raw, na.rm = TRUE),
-      .groups = "drop"
-    )
-  
-  out <- out |>
-    dplyr::left_join(
-      parent_raw,
-      by = c(
-        "ScaleName" = "parentNode",
-        "SubCompart"
-      )
-    ) |>
-    dplyr::mutate(
-      # No subtraction or aggregation of child areas here
-      Area = area_raw
-    )
-  
-  # Preserve the existing separate othersoil correction
-  agri_natural <- out |>
-    dplyr::filter(
-      is.na(area_raw),
-      !is.na(TotalChildArea),
-      SubCompart %in% c("agriculturalsoil", "naturalsoil")
-    ) |>
-    dplyr::group_by(ScaleName) |>
-    dplyr::summarise(
-      areatosoil = sum(TotalChildArea),
-      .groups = "drop"
-    ) |>
-    dplyr::mutate(SubCompart = "othersoil") |>
-    dplyr::rename(Scale = ScaleName)
-  
-  out <- out |>
     dplyr::rename(Scale = ScaleName) |>
-    dplyr::left_join(
-      agri_natural,
-      by = c("Scale", "SubCompart")
-    ) |>
-    dplyr::mutate(
-      Area = Area - dplyr::coalesce(areatosoil, 0)
-    ) |>
-    parent$states$clipStates(NoSpeciesKey = TRUE)
-  
-  out <- out |>
     dplyr::select(Scale, SubCompart, Area) |>
     dplyr::arrange(Scale, SubCompart, Area)
   
