@@ -457,12 +457,6 @@ SBcore <- R6::R6Class("SBcore",
       return(outframe)
     },
     
-    #' @description returns the table, determined by the dimensions et al.
-    #' @param KeyNames the dim (of The3D etc) determine which table
-    whichDataTable = function(KeyNames){
-      private$WhichDataTable (KeyNames)
-    },
-    
     #' @description runs (or tries to) the calculation DAG
     #' Parameters are no longer usefull with R6ReactiveDAG
     UpdateKaas = function(){ 

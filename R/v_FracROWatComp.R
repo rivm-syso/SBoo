@@ -9,24 +9,23 @@
 #' @return Fraction of water component of .to subcompartment #[-]
 #' @export
 FracROWatComp <- function(landFRAC, 
+                          ScaleIsGlobal,
+                          SubCompartName, # to obtain those without landfrac (sea)
                           Matrix, 
-                          SubCompartName, 
-                          ScaleName,
                           parent) {
   
-  out <- SubCompartName |>
-#    tidyr::expand_grid(SubCompartName, SpeciesName) |>
+  out <- ScaleIsGlobal |>
+    tidyr::crossing(SubCompartName) |>
+    parent$states$clipStates(NoSpeciesKey = T) |>
+    dplyr::left_join(landFRAC) |>
     dplyr::left_join(Matrix) |>
     dplyr::filter(Matrix == "water") |>
     dplyr::select(-Matrix) |>
-    tidyr::expand_grid(ScaleName) |> 
-    parent$states$clipStates(NoSpeciesKey = T) |>
-    dplyr::left_join(landFRAC) |>
-    dplyr::group_by(ScaleName) |>
+    dplyr::group_by(Scale) |>
     dplyr::mutate(
       FracROWatComp = dplyr::case_when(
-        ScaleName %in% c("Regional", "Continental") ~ landFRAC / sum(landFRAC, na.rm=TRUE),
-        SubCompartName == 'sea' & ScaleName %in% c("Tropic", "Moderate", "Arctic") ~ 1,
+        !ScaleIsGlobal ~ landFRAC / sum(landFRAC, na.rm=TRUE),
+        SubCompart == 'sea' & ScaleIsGlobal ~ 1,
         TRUE ~ NA_real_
       )
     ) |>
