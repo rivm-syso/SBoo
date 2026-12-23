@@ -9,10 +9,12 @@ SBcore <- R6::R6Class("SBcore",
     #' @param SuBmode Either string ("Molecular"|"Particle") or the filepath to 
     #' (substance)data for SB (overruling any default data).
     #'  SBmode will be set to "Molecular"|"Particle" accordingly
-    initialize = function(SBooDataLocation, SuBmode = "Molecular", debugR = FALSE){
+    initialize = function(SBooDataLocation, SuBmode = "Molecular", debugR = FALSE, profileDAG = FALSE){
 
       private$myDataLocation <- SBooDataLocation
       private$debugR <- debugR
+      private$profileDAG <- profileDAG
+      
       self$SuBmode <- SuBmode # also sets private$SBmode
 
       self$RawTables <- ReadRawData$new(private$myDataLocation)
@@ -39,7 +41,7 @@ SBcore <- R6::R6Class("SBcore",
       private$States$myCore <- self
 
       # init reactives
-      private$myReactiveDAG <- ReactiveDAG$new(debugR = private$debugR, parent = self)
+      private$myReactiveDAG <- ReactiveDAG$new(debugR = private$debugR, profile = private$profileDAG, parent = self)
 
       # and fill it with the data from Defs
       private$data2DAG(self$RawTables$CONST)
@@ -69,7 +71,7 @@ SBcore <- R6::R6Class("SBcore",
       process_functions = read.csv(file.path(SBooDataLocation, "Processes4SpeciesTp.csv"))
       processes4Mode <- process_functions$Process[process_functions[, private$SBmode] == "X"]
 
-      SBvars <- self$build_DAG(unique(flows$FlowName), processes4Mode)
+      SBvars <- self$build_DAG(flows$FlowName, processes4Mode)
       
       message("processes (besides advection) ", do.call(paste, as.list(processes4Mode)))
       
@@ -547,7 +549,7 @@ SBcore <- R6::R6Class("SBcore",
       }
       
       function_names <- c(
-        processnames, flowNames
+        flowNames, processnames
       )
       
       # Initial needvars (params of the initial functions)
@@ -611,7 +613,9 @@ SBcore <- R6::R6Class("SBcore",
       }
       
       # add flows and processes to DAG; collect air-processes
-      for (pf in function_names){
+      # one x_ or k_ function might be parameter to another, like x_River2Sea, so
+      
+      for (pf in function_names[!function_names %in% private$myReactiveDAG$knowns]){
         private$myReactiveDAG$add_node_reactive(node_name = pf)
         # # Molecular deposition depends on these
         # fromtos <- self$FromDataAndTo(pf) |>
@@ -828,6 +832,13 @@ SBcore <- R6::R6Class("SBcore",
       private$States$myCore <- self
       private$myreactiveDAG$sources <- whole_world$DAGdata 
       # not used anymore private$filterstates <- whole_world$filterstates
+    },
+    
+    getProfile = function() {
+      if (!private$profileDAG) {
+        stop("start the SBcore with profileDAG = TRUE")
+      }
+      private$myReactiveDAG$get_node_times()
     }
   ), 
   
@@ -973,6 +984,7 @@ SBcore <- R6::R6Class("SBcore",
     SBmode = NULL,
     suBmode = NULL,
     debugR = NULL,
+    profileDAG = NULL,
     rawTables = NULL,
     rowIdentifyers = NULL,
     myReactiveDAG = NULL,
