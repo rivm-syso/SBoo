@@ -16,9 +16,9 @@ Area <- function (AreaLand,
                   parent) {
   
   out <- parent$states$asDataFrame |>
-    select(Scale, SubCompart) |>
-    distinct() |>
-    left_join(Compartment) |>
+    dplyr::select(Scale, SubCompart) |>
+    dplyr::distinct() |>
+    dplyr::left_join(Compartment) |>
     dplyr::left_join(AreaSea, by = "Scale") |>
     dplyr::left_join(AreaLand, by = "Scale") |> 
     dplyr::mutate(
