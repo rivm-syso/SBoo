@@ -28,7 +28,7 @@ k2_Advection <- function(flow, Volume, process_name) {
   }
   
   out <- flow |>
-    dplyr::left_join(Volume, by = c("to.Scale" = "Scale", "to.SubCompart" = "SubCompart")) |>            # 
+    dplyr::left_join(Volume, by = c("from.Scale" = "Scale", "from.SubCompart" = "SubCompart")) |>            # 
     dplyr::mutate(k = flow / Volume,
                   process = process_name) |>
     dplyr::select(-Volume, -flow) 
