@@ -10,5 +10,8 @@ LazyData: TRUE
 Config/testthat/edition: 3
 Imports: 
     constants,
-    R6
+    R6,
+    Rcpp
+LinkingTo: 
+    Rcpp
 Config/roxygen2/version: 8.1.1

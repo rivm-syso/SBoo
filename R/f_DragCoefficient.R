@@ -36,7 +36,7 @@ f_DragCoefficient <- function(DragMethod, Re, Psi, CSF, kS, kN) {
     term2 <- 0.46*kN/(1+5330*kS/(Re*kN))
     CD <- term1+term2
   } else {
-    browser()
+    #browser()
     stop("Invalid DragMethod! Please choose from available DragMethods.")
   }
   return(CD)

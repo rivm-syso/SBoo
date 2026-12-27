@@ -106,8 +106,10 @@ export(x_OceanMixing)
 export(x_River2River)
 export(x_River2Sea)
 import(R6)
+importFrom(Rcpp,evalCpp)
 importFrom(rlang,
   "!!",
   ":=",
   sym
 )
+useDynLib(sboo, .registration = TRUE)

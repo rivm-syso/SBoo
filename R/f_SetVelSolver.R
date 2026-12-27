@@ -17,35 +17,43 @@
 #' @return settling velocity [m/s] 
 #' @export
 #' 
-f_SetVelSolver <- function(d_eq, Psi, DynViscFluidStandard, rhoParticle, rhoFluid, DragMethod, CSF, Matrix, radius, kS, kN) {
-  # Define the RSS function to be minimized
-  GN <- constants::syms$gn
-  switch(Matrix,
-         "water" = {
-           
-           RSS_function <- function(v_s) {
-             Re <- d_eq * v_s * rhoFluid / DynViscFluidStandard
-             CD <- f_DragCoefficient(DragMethod, Re, Psi, CSF, kS, kN)
-             v_s_new <- sqrt(4 / 3 * d_eq / CD * ((rhoParticle - rhoFluid) / rhoFluid) * GN)
-             RSS <- (v_s - v_s_new) ^ 2
-             return(RSS)}
-           result <- optimize(RSS_function, interval = c(0, 1), tol = 1e-10)
-           
-           return(result$minimum)
-         },
-         "air" = {
-           RSS_function <- function(v_s) {
-             Re <- d_eq * v_s * rhoFluid / DynViscFluidStandard
-             Cunningham <- f_Cunningham(radius)
-             CD <- f_DragCoefficient(DragMethod, Re, Psi, CSF, kS, kN)
-             v_s_new <- sqrt(4 / 3 * d_eq / CD * ((rhoParticle - rhoFluid) / rhoFluid) * GN) * Cunningham
-             RSS <- (v_s - v_s_new) ^ 2
-             return(RSS)}
-           result <- optimize(RSS_function, interval = c(0, 10), tol = 1e-10)
-           
-           return(result$minimum)
-         },
-         NA
-  )       
+f_SetVelSolver <- function(
+    d_eq, Psi, DynViscFluidStandard, rhoParticle, rhoFluid,
+    DragMethod, CSF, Matrix, radius, kS, kN,
+    GN = constants::syms$gn
+) {
+  interval <- switch(
+    Matrix,
+    "water" = c(0, 1),
+    "air" = c(0, 10),
+    NA_real_
+  )
   
+  if (length(interval) != 2L) {
+    return(NA_real_)
+  }
+  
+  RSS_function <- function(v_s) {
+    f_SetVelRSS_cpp(
+      v_s = v_s,
+      d_eq = d_eq,
+      Psi = Psi,
+      DynViscFluidStandard = DynViscFluidStandard,
+      rhoParticle = rhoParticle,
+      rhoFluid = rhoFluid,
+      DragMethod = DragMethod,
+      CSF = CSF,
+      Matrix = Matrix,
+      radius = radius,
+      kS = kS,
+      kN = kN,
+      GN = GN
+    )
+  }
+  
+  stats::optimize(
+    RSS_function,
+    interval = interval,
+    tol = 1e-10
+  )$minimum
 }
